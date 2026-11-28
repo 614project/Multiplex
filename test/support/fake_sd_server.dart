@@ -534,7 +534,21 @@ class FakeSdServer {
       parameters.write(', Denoising strength: $denoise');
     }
 
-    return _render(prompt, {'parameters': parameters.toString()}, width, height, source: source, denoise: denoise);
+    final maskText = request['mask'] as String?;
+    final mask = source == null || maskText == null ? null : base64.decode(maskText);
+    if (mask != null) {
+      parameters.write(', Mask blur: ${request['mask_blur'] ?? 4}');
+    }
+
+    return _render(
+      prompt,
+      {'parameters': parameters.toString()},
+      width,
+      height,
+      source: source,
+      mask: mask,
+      denoise: denoise,
+    );
   }
 
   Uint8List _renderComfyImage(Map<String, Object?> graph) {
@@ -542,6 +556,7 @@ class FakeSdServer {
     var width = 512;
     var height = 512;
     Uint8List? source;
+    Uint8List? mask;
     var denoise = 1.0;
     var padding = (x: 0, y: 0);
     for (final node in graph.values.cast<Map<String, Object?>>()) {
@@ -557,6 +572,8 @@ class FakeSdServer {
             x: (inputs['left']! as num).toInt() + (inputs['right']! as num).toInt(),
             y: (inputs['top']! as num).toInt() + (inputs['bottom']! as num).toInt(),
           );
+        case 'LoadImage' when '${inputs['image']}'.startsWith('multiplex-mask-'):
+          mask = comfyInputs[inputs['image']];
         case 'LoadImage':
           source = comfyInputs[inputs['image']];
         case 'KSampler':
@@ -570,6 +587,7 @@ class FakeSdServer {
       width + padding.x,
       height + padding.y,
       source: source,
+      mask: mask,
       denoise: denoise,
     );
   }
@@ -583,6 +601,7 @@ class FakeSdServer {
     int width,
     int height, {
     Uint8List? source,
+    Uint8List? mask,
     double denoise = 1,
   }) {
     final aspect = width / height;
@@ -634,13 +653,19 @@ class FakeSdServer {
     final decoded = source == null ? null : img.decodeImage(source);
     if (decoded != null) {
       final fitted = img.copyResize(decoded, width: outWidth, height: outHeight);
+      final decodedMask = mask == null ? null : img.decodeImage(mask);
+      final fittedMask = decodedMask == null ? null : img.copyResize(decodedMask, width: outWidth, height: outHeight);
       final keep = (1 - denoise).clamp(0.0, 1.0) * 0.85 + 0.1;
       for (final pixel in image) {
         final original = fitted.getPixel(pixel.x, pixel.y);
+        // Inpainting keeps the source outside the mask.
+        final amount = fittedMask == null
+            ? keep
+            : 1 - (1 - keep) * fittedMask.getPixel(pixel.x, pixel.y).luminanceNormalized;
         pixel
-          ..r = _mix(pixel.r.toInt(), original.r.toInt(), keep)
-          ..g = _mix(pixel.g.toInt(), original.g.toInt(), keep)
-          ..b = _mix(pixel.b.toInt(), original.b.toInt(), keep);
+          ..r = _mix(pixel.r.toInt(), original.r.toInt(), amount)
+          ..g = _mix(pixel.g.toInt(), original.g.toInt(), amount)
+          ..b = _mix(pixel.b.toInt(), original.b.toInt(), amount);
       }
     }
 

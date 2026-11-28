@@ -90,6 +90,10 @@ abstract final class ProjectTransfer {
       settings.sourceImagePath = '';
     }
 
+    if (settings.sourceImagePath.isEmpty || !sourceImages.containsKey(settings.maskImagePath)) {
+      settings.maskImagePath = '';
+    }
+
     final rawCells = JsonRead.list(JsonRead.value(map, 'cells')) ?? const [];
     final parsed = <CellData>[
       for (var index = 0; index < rawCells.length; index++) CellData.fromJson(rawCells[index], fallbackOrder: index),
@@ -110,6 +114,9 @@ abstract final class ProjectTransfer {
           overrideHeight: cell.overrideHeight,
           overrideNegativePrompt: cell.overrideNegativePrompt,
           sourceImagePath: sourceImages.containsKey(cell.sourceImagePath) ? cell.sourceImagePath : null,
+          maskImagePath: sourceImages.containsKey(cell.sourceImagePath) && sourceImages.containsKey(cell.maskImagePath)
+              ? cell.maskImagePath
+              : null,
           overrideDenoisingStrength: cell.overrideDenoisingStrength,
           // Imported files are untrusted: keep an image reference only when it stays inside the project folder.
           representativeImagePath: PathSafety.isSafeRelativePath(cell.representativeImagePath)
@@ -179,6 +186,7 @@ abstract final class ProjectTransfer {
             'OverrideNegativePrompt': cell.overrideNegativePrompt,
             'RepresentativeImagePath': cell.representativeImagePath,
             'SourceImagePath': cell.sourceImagePath,
+            'MaskImagePath': cell.maskImagePath,
             'OverrideDenoisingStrength': cell.overrideDenoisingStrength,
           },
       ],

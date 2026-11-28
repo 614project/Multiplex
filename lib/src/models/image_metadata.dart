@@ -29,6 +29,12 @@ class GeneratedImageMetadata {
   bool isImg2Img = false;
   double? denoisingStrength;
 
+  /// An img2img image that only repainted the masked part of its source.
+  bool isInpaint = false;
+
+  /// WebUI only: how far the mask edge was blurred.
+  int? maskBlur;
+
   String get sizeText {
     if (width <= 0 || height <= 0) {
       return 'Unavailable';

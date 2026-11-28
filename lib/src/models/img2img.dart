@@ -52,3 +52,36 @@ int roundGenerationDimension(int value) {
   final rounded = (value / 8).round() * 8;
   return rounded < 64 ? 64 : rounded;
 }
+
+/// What the masked area starts from when inpainting. The order matches WebUI's `inpainting_fill`.
+abstract final class InpaintMaskedContent {
+  static const fill = 'Fill';
+  static const original = 'Original';
+  static const latentNoise = 'Latent noise';
+  static const latentNothing = 'Latent nothing';
+
+  static const all = <String>[fill, original, latentNoise, latentNothing];
+
+  static String normalize(String? value) {
+    final wanted = value?.trim().toLowerCase();
+    return all.firstWhere((mode) => mode.toLowerCase() == wanted, orElse: () => original);
+  }
+
+  /// WebUI `inpainting_fill` value.
+  static int webUiIndex(String value) => all.indexOf(normalize(value));
+
+  static String describe(String value) => switch (normalize(value)) {
+    fill => 'Starts from the surrounding colors; good for removing things.',
+    latentNoise => 'Starts from noise; needs a high denoising strength.',
+    latentNothing => 'Starts from an empty latent; needs a high denoising strength.',
+    _ => 'Starts from the source image; good for changing details.',
+  };
+}
+
+abstract final class InpaintDefaults {
+  static const maskBlur = 4;
+  static const maxMaskBlur = 64;
+  static const maskedContent = InpaintMaskedContent.original;
+  static const onlyMaskedPadding = 32;
+  static const maxOnlyMaskedPadding = 256;
+}

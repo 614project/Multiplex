@@ -96,6 +96,7 @@ class _MetadataContent extends StatelessWidget {
           'Denoising',
           orUnavailable(metadata.denoisingStrength == null ? null : NumberField.format(metadata.denoisingStrength, 2)),
         ),
+      if (metadata.maskBlur != null) (Icons.blur_linear, 'Mask blur', '${metadata.maskBlur} px'),
     ];
 
     return ListView(
@@ -115,8 +116,8 @@ class _MetadataContent extends StatelessWidget {
             children: [
               if (metadata.isImg2Img)
                 Chip(
-                  avatar: const Icon(Icons.photo_filter_outlined, size: 16),
-                  label: const Text('img2img'),
+                  avatar: Icon(metadata.isInpaint ? Icons.brush_outlined : Icons.photo_filter_outlined, size: 16),
+                  label: Text(metadata.isInpaint ? 'Inpaint' : 'img2img'),
                   visualDensity: VisualDensity.compact,
                   backgroundColor: colors.secondaryContainer,
                   side: BorderSide.none,

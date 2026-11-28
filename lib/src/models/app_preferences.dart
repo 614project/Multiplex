@@ -136,8 +136,7 @@ class AppPreferences {
           JsonRead.boolean(map, 'promptAutocompleteEnabled') ?? defaults.promptAutocompleteEnabled,
       lastProjectId: JsonRead.string(map, 'lastProjectId') ?? '',
       projectsPaneExpanded: JsonRead.boolean(map, 'projectsPaneExpanded') ?? defaults.projectsPaneExpanded,
-      backgroundNotifications:
-          JsonRead.boolean(map, 'backgroundNotifications') ?? defaults.backgroundNotifications,
+      backgroundNotifications: JsonRead.boolean(map, 'backgroundNotifications') ?? defaults.backgroundNotifications,
       keepRunningWhileGenerating:
           JsonRead.boolean(map, 'keepRunningWhileGenerating') ?? defaults.keepRunningWhileGenerating,
     );

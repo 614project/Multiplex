@@ -25,6 +25,7 @@ import '../services/app_log.dart';
 import '../services/app_paths.dart';
 import '../services/comfy_metadata_cache.dart';
 import '../services/file_io.dart';
+import '../services/inpaint_masks.dart';
 import '../services/project_store.dart';
 import '../services/source_images.dart';
 import 'app_messenger.dart';
@@ -658,6 +659,7 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
       overrideHeight: source.overrideHeight,
       overrideNegativePrompt: source.overrideNegativePrompt,
       sourceImagePath: source.sourceImagePath,
+      maskImagePath: source.maskImagePath,
       overrideDenoisingStrength: source.overrideDenoisingStrength,
     );
     final index = _cells.indexOf(source);
@@ -745,6 +747,17 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
   /// The image [cell] is generated from in img2img mode: its own source image, else the project's.
   String? sourceImageFor(CellModel cell) => cell.sourceImagePath ?? projectSourceImagePath;
 
+  /// Absolute path of the inpainting mask of the project's source image, or null when it has none.
+  String? get projectMaskImagePath => settings.maskImagePath.isEmpty || settings.sourceImagePath.isEmpty
+      ? null
+      : PathSafety.tryResolveWithinRoot(projectFolder, settings.maskImagePath);
+
+  /// The inpainting mask of the image [cell] is generated from, or null to repaint all of it.
+  String? maskImageFor(CellModel cell) => cell.sourceImagePath != null ? cell.maskImagePath : projectMaskImagePath;
+
+  /// Whether any cell of the project would be inpainted.
+  bool get usesInpainting => projectMaskImagePath != null || _cells.any((cell) => cell.maskImagePath != null);
+
   /// Cells that would fail in img2img mode because neither they nor the project have a source image.
   List<CellModel> cellsWithoutSource(Iterable<CellModel> cells) =>
       projectSourceImagePath != null ? const [] : cells.where((cell) => cell.sourceImagePath == null).toList();
@@ -771,18 +784,52 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
 
   /// Sets (or with null clears) the project's source image. Throws [FormatException] for files that
   /// are not supported images.
+  /// A new image drops the mask of the old one.
   Future<void> setProjectSourceImage(String? filePath) async {
     final stored = filePath == null ? null : await importSourceImage(filePath);
+    final relative = stored == null ? '' : PathSafety.toPortableRelative(projectFolder, stored);
+    edit((settings) {
+      if (settings.sourceImagePath != relative) {
+        settings.maskImagePath = '';
+      }
+
+      settings.sourceImagePath = relative;
+    });
+    unawaited(pruneSourceImages());
+  }
+
+  /// Gives [cell] its own source image, or with null makes it use the project's again. A new image
+  /// drops the mask of the old one.
+  Future<void> setCellSourceImage(CellModel cell, String? filePath) async {
+    final stored = filePath == null ? null : await importSourceImage(filePath);
+    cell.setSource(stored, stored != null && stored == cell.sourceImagePath ? cell.maskImagePath : null);
+    unawaited(pruneSourceImages());
+  }
+
+  /// Sets (or with null removes) the inpainting mask of the project's source image. [png] is a
+  /// grayscale image the size of the source, white where it is repainted.
+  Future<void> setProjectMask(Uint8List? png) async {
+    if (projectSourceImagePath == null) {
+      throw StateError('The project has no source image to mask.');
+    }
+
+    final stored = png == null ? null : await InpaintMasks.store(sourceFolder, png);
     edit(
-      (settings) =>
-          settings.sourceImagePath = stored == null ? '' : PathSafety.toPortableRelative(projectFolder, stored),
+      (settings) => settings.maskImagePath = stored == null ? '' : PathSafety.toPortableRelative(projectFolder, stored),
     );
     unawaited(pruneSourceImages());
   }
 
-  /// Gives [cell] its own source image, or with null makes it use the project's again.
-  Future<void> setCellSourceImage(CellModel cell, String? filePath) async {
-    cell.sourceImagePath = filePath == null ? null : await importSourceImage(filePath);
+  /// Sets (or with null removes) the inpainting mask of the image [cell] is generated from. A cell
+  /// that uses the project's image gets that image as its own, so its mask applies to it alone.
+  Future<void> setCellMask(CellModel cell, Uint8List? png) async {
+    final source = sourceImageFor(cell);
+    if (source == null) {
+      throw StateError('${cell.displayName} has no source image to mask.');
+    }
+
+    final stored = png == null ? null : await InpaintMasks.store(sourceFolder, png);
+    cell.setSource(source, stored);
     unawaited(pruneSourceImages());
   }
 
@@ -790,7 +837,7 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
   /// (the keys used in exports).
   Future<Map<String, Uint8List>> readSourceImages() async {
     final images = <String, Uint8List>{};
-    for (final path in {projectSourceImagePath, for (final cell in _cells) cell.sourceImagePath}.whereType<String>()) {
+    for (final path in _referencedSourceFiles()) {
       final bytes = await FileIo.tryReadBytes(path);
       if (bytes != null) {
         images[PathSafety.toPortableRelative(projectFolder, path)] = bytes;
@@ -799,6 +846,13 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
 
     return images;
   }
+
+  /// Source images and masks the project and its cells refer to.
+  Set<String> _referencedSourceFiles() => {
+    projectSourceImagePath,
+    projectMaskImagePath,
+    for (final cell in _cells) ...[cell.sourceImagePath, cell.maskImagePath],
+  }.whereType<String>().toSet();
 
   /// Deletes source images nothing refers to anymore. Skipped while jobs may still read them.
   /// Calls run one after another, so two cleanups never race for the same files.
@@ -811,10 +865,7 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
       return;
     }
 
-    final used = {
-      projectSourceImagePath,
-      for (final cell in _cells) cell.sourceImagePath,
-    }.whereType<String>().map(p.normalize).toSet();
+    final used = _referencedSourceFiles().map(p.normalize).toSet();
     try {
       await for (final entity in Directory(sourceFolder).list(followLinks: false)) {
         if (entity is File && !used.contains(p.normalize(entity.path)) && !entity.path.endsWith('.partial')) {
@@ -998,6 +1049,11 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
       hiresResizeHeight: settings.hiresResizeHeight < 0 ? 0 : settings.hiresResizeHeight,
       generationType: settings.generationType,
       sourceImagePath: projectSourceImagePath,
+      maskImagePath: projectMaskImagePath,
+      maskBlur: settings.maskBlur,
+      maskedContent: InpaintMaskedContent.normalize(settings.maskedContent),
+      inpaintOnlyMasked: settings.inpaintOnlyMasked,
+      onlyMaskedPadding: settings.onlyMaskedPadding,
       denoisingStrength: settings.denoisingStrength.clamp(0.0, 1.0).toDouble(),
       resizeMode: Img2ImgResizeModes.normalize(settings.resizeMode),
       useSourceImageSize: settings.useSourceImageSize,

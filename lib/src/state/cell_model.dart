@@ -22,6 +22,7 @@ class CellModel extends ChangeNotifier {
     String? lastImagePath,
     String? representativeImagePath,
     String? sourceImagePath,
+    String? maskImagePath,
     double? overrideDenoisingStrength,
   }) : _order = order,
        _name = name,
@@ -34,6 +35,7 @@ class CellModel extends ChangeNotifier {
        _lastImagePath = lastImagePath,
        _representativeImagePath = representativeImagePath,
        _sourceImagePath = sourceImagePath,
+       _maskImagePath = sourceImagePath == null ? null : maskImagePath,
        _overrideDenoisingStrength = overrideDenoisingStrength {
     _refreshDisplayImage();
   }
@@ -53,6 +55,7 @@ class CellModel extends ChangeNotifier {
     lastImagePath: PathSafety.tryResolveWithinRoot(projectFolder, data.lastImagePath),
     representativeImagePath: PathSafety.tryResolveWithinRoot(projectFolder, data.representativeImagePath),
     sourceImagePath: PathSafety.tryResolveWithinRoot(projectFolder, data.sourceImagePath),
+    maskImagePath: PathSafety.tryResolveWithinRoot(projectFolder, data.maskImagePath),
     overrideDenoisingStrength: data.overrideDenoisingStrength,
   );
 
@@ -71,6 +74,7 @@ class CellModel extends ChangeNotifier {
   String? _lastImagePath;
   String? _representativeImagePath;
   String? _sourceImagePath;
+  String? _maskImagePath;
   double? _overrideDenoisingStrength;
   String? _displayImagePath;
   bool _isSelected = false;
@@ -151,6 +155,19 @@ class CellModel extends ChangeNotifier {
   /// The cell's own img2img source image (absolute path); null uses the project's source image.
   String? get sourceImagePath => _sourceImagePath;
   set sourceImagePath(String? value) => _edit(() => _sourceImagePath = value, _sourceImagePath != value);
+
+  /// Inpainting mask of the cell's own source image (absolute path); null repaints the whole image.
+  String? get maskImagePath => _maskImagePath;
+  set maskImagePath(String? value) => _edit(() => _maskImagePath = value, _maskImagePath != value);
+
+  /// Sets the cell's own source image and its mask in one edit.
+  void setSource(String? sourceImagePath, String? maskImagePath) {
+    final mask = sourceImagePath == null ? null : maskImagePath;
+    _edit(() {
+      _sourceImagePath = sourceImagePath;
+      _maskImagePath = mask;
+    }, _sourceImagePath != sourceImagePath || _maskImagePath != mask);
+  }
 
   String? get lastImagePath => _lastImagePath;
   set lastImagePath(String? value) => _edit(() {
@@ -246,6 +263,7 @@ class CellModel extends ChangeNotifier {
     lastImagePath: _relative(projectFolder, _lastImagePath),
     representativeImagePath: _relative(projectFolder, _representativeImagePath),
     sourceImagePath: _relative(projectFolder, _sourceImagePath),
+    maskImagePath: _relative(projectFolder, _maskImagePath),
     overrideDenoisingStrength: _overrideDenoisingStrength,
   );
 
@@ -259,6 +277,7 @@ class CellModel extends ChangeNotifier {
     overrideHeight: _overrideHeight,
     overrideNegativePrompt: _overrideNegativePrompt,
     sourceImagePath: _sourceImagePath,
+    maskImagePath: _maskImagePath,
     overrideDenoisingStrength: _overrideDenoisingStrength,
   );
 

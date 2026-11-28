@@ -10,7 +10,9 @@ abstract final class ComfyWorkflow {
   static const filenamePrefix = 'Multiplex';
 
   /// img2img requests need [sourceImageName], the name the uploaded source image has in ComfyUI's
-  /// input folder. [imageScaleMethod] fits the source image to the requested size.
+  /// input folder. [imageScaleMethod] fits the source image to the requested size. Inpainting
+  /// requests also need [maskImageName]: the mask already fitted to the requested size and blurred
+  /// (see `InpaintMasks.fitForComfy`).
   static Map<String, Object?> buildPrompt(
     GenerationRequest request, {
     required String checkpoint,
@@ -18,12 +20,18 @@ abstract final class ComfyWorkflow {
     required String loraLoaderType,
     required bool supportsClipSetLastLayer,
     String? sourceImageName,
+    String? maskImageName,
     String imageScaleMethod = 'bicubic',
     int Function() seedGenerator = randomSeed,
   }) {
     final source = request.source;
     if (source != null && (sourceImageName == null || sourceImageName.trim().isEmpty)) {
       throw ArgumentError.value(sourceImageName, 'sourceImageName', 'img2img workflows need the uploaded image name');
+    }
+
+    final inpaint = request.isInpaint;
+    if (inpaint && (maskImageName == null || maskImageName.trim().isEmpty)) {
+      throw ArgumentError.value(maskImageName, 'maskImageName', 'inpainting workflows need the uploaded mask name');
     }
 
     final seed = request.seed < 0 ? seedGenerator() : request.seed;
@@ -80,21 +88,37 @@ abstract final class ComfyWorkflow {
     final positiveId = nextId();
     final negativeId = nextId();
 
+    List<Object>? mask;
+    List<Object>? sourcePixels;
     if (source == null) {
       prompt[latentId] = _node('EmptyLatentImage', {'width': width, 'height': height, 'batch_size': 1});
     } else {
-      _addSourceLatent(
+      if (inpaint) {
+        final maskLoadId = nextId();
+        final maskId = nextId();
+        prompt[maskLoadId] = _node('LoadImage', {'image': maskImageName});
+        prompt[maskId] = _node('ImageToMask', {'image': _link(maskLoadId, 0), 'channel': 'red'});
+        mask = _link(maskId, 0);
+      }
+
+      final resizeMode = Img2ImgResizeModes.normalize(request.resizeMode);
+      sourcePixels = _addSourceLatent(
         prompt,
         nextId,
         latentId: latentId,
         vae: _link(checkpointId, 2),
         source: source,
         sourceImageName: sourceImageName!,
-        resizeMode: Img2ImgResizeModes.normalize(request.resizeMode),
+        // Inpainting needs the source pixels at the output size to encode and composite them.
+        resizeMode: inpaint && resizeMode == Img2ImgResizeModes.latentUpscale
+            ? Img2ImgResizeModes.justResize
+            : resizeMode,
         width: width,
         height: height,
         imageScaleMethod: imageScaleMethod,
         latentUpscaleMethod: latentUpscaleMethod,
+        mask: mask,
+        encodeForInpaint: InpaintMaskedContent.normalize(request.maskedContent) != InpaintMaskedContent.original,
       );
     }
 
@@ -139,16 +163,34 @@ abstract final class ComfyWorkflow {
     }
 
     final decodeId = nextId();
-    final saveId = nextId();
     prompt[decodeId] = _node('VAEDecode', {'samples': _link(finalSamplerId, 0), 'vae': _link(checkpointId, 2)});
-    prompt[saveId] = _node('SaveImage', {'filename_prefix': filenamePrefix, 'images': _link(decodeId, 0)});
+    var images = _link(decodeId, 0);
+    if (mask != null && sourcePixels != null) {
+      // Like WebUI, keep the unmasked part of the source exactly as it was.
+      final compositeId = nextId();
+      prompt[compositeId] = _node('ImageCompositeMasked', {
+        'destination': sourcePixels,
+        'source': images,
+        'x': 0,
+        'y': 0,
+        'resize_source': false,
+        'mask': mask,
+      });
+      images = _link(compositeId, 0);
+    }
+
+    final saveId = nextId();
+    prompt[saveId] = _node('SaveImage', {'filename_prefix': filenamePrefix, 'images': images});
 
     return prompt;
   }
 
   /// Loads the uploaded source image, fits it to [width] × [height] as [resizeMode] describes and
-  /// encodes it into the latent the sampler starts from (stored at [latentId]).
-  static void _addSourceLatent(
+  /// encodes it into the latent the sampler starts from (stored at [latentId]). With a [mask] only
+  /// the masked area is sampled: from the source (SetLatentNoiseMask) or, with [encodeForInpaint],
+  /// from a greyed-out area (VAEEncodeForInpaint). Returns the fitted source pixels, or null for a
+  /// latent upscale.
+  static List<Object>? _addSourceLatent(
     Map<String, Object?> prompt,
     String Function() nextId, {
     required String latentId,
@@ -160,6 +202,8 @@ abstract final class ComfyWorkflow {
     required int height,
     required String imageScaleMethod,
     required String latentUpscaleMethod,
+    List<Object>? mask,
+    bool encodeForInpaint = false,
   }) {
     final loadId = nextId();
     prompt[loadId] = _node('LoadImage', {'image': sourceImageName});
@@ -175,7 +219,7 @@ abstract final class ComfyWorkflow {
         'height': height,
         'crop': 'disabled',
       });
-      return;
+      return null;
     }
 
     if (resizeMode == Img2ImgResizeModes.resizeAndFill) {
@@ -215,7 +259,17 @@ abstract final class ComfyWorkflow {
       pixels = _link(scaleId, 0);
     }
 
-    prompt[latentId] = _node('VAEEncode', {'pixels': pixels, 'vae': vae});
+    if (mask != null && encodeForInpaint) {
+      prompt[latentId] = _node('VAEEncodeForInpaint', {'pixels': pixels, 'vae': vae, 'mask': mask, 'grow_mask_by': 6});
+    } else if (mask != null) {
+      final encodeId = nextId();
+      prompt[encodeId] = _node('VAEEncode', {'pixels': pixels, 'vae': vae});
+      prompt[latentId] = _node('SetLatentNoiseMask', {'samples': _link(encodeId, 0), 'mask': mask});
+    } else {
+      prompt[latentId] = _node('VAEEncode', {'pixels': pixels, 'vae': vae});
+    }
+
+    return pixels;
   }
 
   /// The largest size with the aspect ratio of [sourceWidth] × [sourceHeight] that fits inside

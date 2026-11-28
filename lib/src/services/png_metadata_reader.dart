@@ -264,6 +264,10 @@ abstract final class PngMetadataReader {
     } else if (denoise != null) {
       metadata.isImg2Img = true;
       metadata.denoisingStrength = denoise;
+      // WebUI writes the mask settings of inpainting requests.
+      final maskBlur = int.tryParse(parameter('Mask blur') ?? '');
+      metadata.isInpaint = maskBlur != null;
+      metadata.maskBlur = maskBlur;
     }
 
     final loraNames = <String>{};
@@ -332,7 +336,12 @@ abstract final class PngMetadataReader {
       return false;
     }
 
-    final decodeNode = _linked(root, saveNode, 'images');
+    var decodeNode = _linked(root, saveNode, 'images');
+    // Inpainting pastes the generated image over the source (ImageCompositeMasked).
+    if (decodeNode != null && _classType(decodeNode) == 'ImageCompositeMasked') {
+      decodeNode = _linked(root, decodeNode, 'source');
+    }
+
     if (decodeNode == null) {
       metadata.parseStatusMessage = 'The ComfyUI SaveImage node did not point to a decodable image node.';
       return false;
@@ -391,8 +400,10 @@ abstract final class PngMetadataReader {
       }
     } else {
       metadata.steps = finalSteps;
-      if (_startsFromSourceImage(root, latentSource)) {
+      final start = _latentStart(root, latentSource);
+      if (start.fromSource) {
         metadata.isImg2Img = true;
+        metadata.isInpaint = start.masked;
         metadata.denoisingStrength = _readDouble(finalSampler, 'denoise');
       }
     }
@@ -411,23 +422,31 @@ abstract final class PngMetadataReader {
     return metadata.metadataParsed;
   }
 
-  /// Whether the sampler's latent comes from an encoded image (img2img), possibly upscaled in latent space.
-  static bool _startsFromSourceImage(Map<String, Object?> root, Map<String, Object?>? latentSource) {
+  /// Whether the sampler's latent comes from an encoded image (img2img), possibly upscaled in latent
+  /// space, and whether only a masked part of it is sampled (inpainting).
+  static ({bool fromSource, bool masked}) _latentStart(Map<String, Object?> root, Map<String, Object?>? latentSource) {
     var node = latentSource;
-    for (var depth = 0; node != null && depth < 4; depth++) {
+    var masked = false;
+    for (var depth = 0; node != null && depth < 5; depth++) {
       final type = _classType(node);
-      if (type == 'VAEEncode' || type == 'VAEEncodeForInpaint') {
-        return true;
+      if (type == 'VAEEncode') {
+        return (fromSource: true, masked: masked);
       }
 
-      if (type != 'LatentUpscale' && type != 'LatentUpscaleBy') {
-        return false;
+      if (type == 'VAEEncodeForInpaint') {
+        return (fromSource: true, masked: true);
+      }
+
+      if (type == 'SetLatentNoiseMask') {
+        masked = true;
+      } else if (type != 'LatentUpscale' && type != 'LatentUpscaleBy') {
+        return (fromSource: false, masked: false);
       }
 
       node = _linked(root, node, 'samples');
     }
 
-    return false;
+    return (fromSource: false, masked: false);
   }
 
   static void _parseModelChain(

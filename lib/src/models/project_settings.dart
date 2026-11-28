@@ -41,6 +41,11 @@ class ProjectSettings {
     this.denoisingStrength = Img2ImgDefaults.denoisingStrength,
     this.resizeMode = Img2ImgResizeModes.justResize,
     this.useSourceImageSize = true,
+    this.maskImagePath = '',
+    this.maskBlur = InpaintDefaults.maskBlur,
+    this.maskedContent = InpaintDefaults.maskedContent,
+    this.inpaintOnlyMasked = false,
+    this.onlyMaskedPadding = InpaintDefaults.onlyMaskedPadding,
   }) : selectedLoras = selectedLoras ?? <LoraSelection>[];
 
   String apiBaseUrl;
@@ -92,6 +97,18 @@ class ProjectSettings {
   /// [width] × [height]. Cell size overrides still win.
   bool useSourceImageSize;
 
+  /// Inpainting mask of the project's source image, relative to the project folder; empty
+  /// repaints the whole image.
+  String maskImagePath;
+  int maskBlur;
+
+  /// One of [InpaintMaskedContent].
+  String maskedContent;
+
+  /// Inpaint only the masked area at full resolution (WebUI's "Only masked").
+  bool inpaintOnlyMasked;
+  int onlyMaskedPadding;
+
   bool get isImg2Img => generationType.isImg2Img;
 
   ProjectSettings copy() => ProjectSettings.fromJson(toJson());
@@ -123,6 +140,12 @@ class ProjectSettings {
     sourceImagePath = PathSafety.isSafeRelativePath(sourceImagePath) ? sourceImagePath.replaceAll('\\', '/') : '';
     denoisingStrength = _finite(denoisingStrength, Img2ImgDefaults.denoisingStrength).clamp(0.0, 1.0).toDouble();
     resizeMode = Img2ImgResizeModes.normalize(resizeMode);
+    maskImagePath = sourceImagePath.isNotEmpty && PathSafety.isSafeRelativePath(maskImagePath)
+        ? maskImagePath.replaceAll('\\', '/')
+        : '';
+    maskBlur = maskBlur.clamp(0, InpaintDefaults.maxMaskBlur);
+    maskedContent = InpaintMaskedContent.normalize(maskedContent);
+    onlyMaskedPadding = onlyMaskedPadding.clamp(0, InpaintDefaults.maxOnlyMaskedPadding);
   }
 
   Map<String, Object?> toJson() => {
@@ -159,6 +182,11 @@ class ProjectSettings {
     'denoisingStrength': denoisingStrength,
     'resizeMode': resizeMode,
     'useSourceImageSize': useSourceImageSize,
+    'maskImagePath': maskImagePath,
+    'maskBlur': maskBlur,
+    'maskedContent': maskedContent,
+    'inpaintOnlyMasked': inpaintOnlyMasked,
+    'onlyMaskedPadding': onlyMaskedPadding,
   };
 
   /// Reads Multiplex project files as well as the `Settings` object of WebuiMultiflex exports.
@@ -203,6 +231,11 @@ class ProjectSettings {
       denoisingStrength: JsonRead.number(map, 'denoisingStrength')?.toDouble() ?? defaults.denoisingStrength,
       resizeMode: JsonRead.string(map, 'resizeMode') ?? defaults.resizeMode,
       useSourceImageSize: JsonRead.boolean(map, 'useSourceImageSize') ?? defaults.useSourceImageSize,
+      maskImagePath: JsonRead.string(map, 'maskImagePath') ?? '',
+      maskBlur: JsonRead.integer(map, 'maskBlur') ?? defaults.maskBlur,
+      maskedContent: JsonRead.string(map, 'maskedContent') ?? defaults.maskedContent,
+      inpaintOnlyMasked: JsonRead.boolean(map, 'inpaintOnlyMasked') ?? false,
+      onlyMaskedPadding: JsonRead.integer(map, 'onlyMaskedPadding') ?? defaults.onlyMaskedPadding,
     );
     settings.normalize();
     return settings;

@@ -63,6 +63,7 @@ class CellData {
     this.lastImagePath,
     this.representativeImagePath,
     this.sourceImagePath,
+    this.maskImagePath,
     this.overrideDenoisingStrength,
     DateTime? updatedAt,
   }) : updatedAt = updatedAt ?? DateTime.now();
@@ -81,6 +82,9 @@ class CellData {
 
   /// The cell's own img2img source image (relative to the project folder); null uses the project's.
   String? sourceImagePath;
+
+  /// Inpainting mask of the cell's own source image (relative to the project folder).
+  String? maskImagePath;
   double? overrideDenoisingStrength;
   DateTime updatedAt;
 
@@ -97,6 +101,7 @@ class CellData {
     'lastImagePath': lastImagePath,
     'representativeImagePath': representativeImagePath,
     'sourceImagePath': sourceImagePath,
+    'maskImagePath': maskImagePath,
     'overrideDenoisingStrength': overrideDenoisingStrength,
     'updatedAt': updatedAt.toUtc().toIso8601String(),
   };
@@ -118,6 +123,7 @@ class CellData {
       lastImagePath: JsonRead.string(map, 'lastImagePath'),
       representativeImagePath: JsonRead.string(map, 'representativeImagePath'),
       sourceImagePath: _safeRelative(JsonRead.string(map, 'sourceImagePath')),
+      maskImagePath: _safeRelative(JsonRead.string(map, 'maskImagePath')),
       overrideDenoisingStrength: _unitInterval(JsonRead.number(map, 'overrideDenoisingStrength')?.toDouble()),
       updatedAt: JsonRead.dateTime(map, 'updatedAt'),
     );

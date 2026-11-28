@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -14,6 +15,7 @@ import '../core/prompt_composer.dart';
 import '../models/img2img.dart';
 import '../models/lora_selection.dart';
 import '../services/file_io.dart';
+import '../services/inpaint_masks.dart';
 import '../services/source_images.dart';
 import '../state/app_messenger.dart';
 import 'generation_context.dart';
@@ -61,8 +63,10 @@ class GenerationRunner {
   /// A ComfyUI client id shared by every prompt of this runner.
   final String comfyClientId = newId();
 
-  // Per job: img2img source images read from disk, and their names in ComfyUI's input folder.
+  // Per job: img2img source images and masks read from disk, and their names in ComfyUI's input
+  // folder (masks are uploaded once per output size).
   final Map<String, Img2ImgSource> _sources = {};
+  final Map<String, InpaintMask> _masks = {};
   final Map<String, String> _comfyUploads = {};
 
   bool get _isStopRequested => host.stopAfterCurrentImageRequested || host.forceInterruptRequested;
@@ -84,13 +88,33 @@ class GenerationRunner {
       }
     } finally {
       _sources.clear();
+      _masks.clear();
       _comfyUploads.clear();
     }
   }
 
   /// Builds the request for [cell], reading its img2img source image first when the job needs one.
   Future<GenerationRequest> _prepareRequest(GenerationContext context, CellSnapshot cell) async =>
-      buildRequest(context, cell, source: await _loadSource(context, cell));
+      buildRequest(context, cell, source: await _loadSource(context, cell), mask: await _loadMask(context, cell));
+
+  Future<InpaintMask?> _loadMask(GenerationContext context, CellSnapshot cell) async {
+    final path = context.isImg2Img ? context.maskImageFor(cell) : null;
+    if (path == null) {
+      return null;
+    }
+
+    final cached = _masks[path];
+    if (cached != null) {
+      return cached;
+    }
+
+    final bytes = await FileIo.tryReadBytes(path);
+    if (bytes == null) {
+      throw ApiException('The inpainting mask of ${cell.displayName} was not found (${p.basename(path)}).');
+    }
+
+    return _masks[path] = InpaintMask(bytes: bytes, fileName: p.basename(path));
+  }
 
   Future<Img2ImgSource?> _loadSource(GenerationContext context, CellSnapshot cell) async {
     if (!context.isImg2Img) {
@@ -144,6 +168,39 @@ class GenerationRunner {
       'multiplex-${source.fileName}',
       token,
     );
+  }
+
+  /// Fits the request's mask to its output size and uploads it once per job and size; returns its
+  /// name in ComfyUI's input folder.
+  Future<String?> _uploadComfyMask(
+    GenerationContext context,
+    GenerationRequest request,
+    CancellationToken token,
+  ) async {
+    final mask = request.isInpaint ? request.mask : null;
+    if (mask == null) {
+      return null;
+    }
+
+    final key = '${mask.fileName}|${request.width}x${request.height}|${request.resizeMode}|${request.maskBlur}';
+    final uploaded = _comfyUploads[key];
+    if (uploaded != null) {
+      return uploaded;
+    }
+
+    final Uint8List fitted;
+    final (width, height, resizeMode, blur) = (request.width, request.height, request.resizeMode, request.maskBlur);
+    try {
+      // Resizing and blurring a large mask takes a moment, so it runs off the UI isolate.
+      fitted = await Isolate.run(
+        () => InpaintMasks.fitForComfy(mask.bytes, width: width, height: height, resizeMode: resizeMode, blur: blur),
+      );
+    } on FormatException catch (error) {
+      throw ApiException(error.message);
+    }
+
+    final name = '${p.basenameWithoutExtension(mask.fileName)}-${request.width}x${request.height}.png';
+    return _comfyUploads[key] = await client.uploadComfyImage(context.apiBaseUrl, fitted, 'multiplex-$name', token);
   }
 
   CancellationSource _requestCancellation(GenerationContext context, CancellationToken token) {
@@ -855,6 +912,7 @@ class GenerationRunner {
         queueToken,
         clientId: comfyClientId,
         sourceImageName: await _uploadComfySource(context, request.source, queueToken),
+        maskImageName: await _uploadComfyMask(context, request, queueToken),
       );
       if (!advanceOnFailure) {
         nextIndexToQueue++;
@@ -1112,7 +1170,12 @@ class GenerationRunner {
   ///
   /// In img2img jobs [source] is the cell's source image. Without it (e.g. for a preview) the
   /// request describes the img2img parameters but has no image, so it would run as txt2img.
-  static GenerationRequest buildRequest(GenerationContext context, CellSnapshot cell, {Img2ImgSource? source}) {
+  static GenerationRequest buildRequest(
+    GenerationContext context,
+    CellSnapshot cell, {
+    Img2ImgSource? source,
+    InpaintMask? mask,
+  }) {
     final img2img = context.isImg2Img;
     final steps = cell.overrideSteps ?? context.steps;
     final cfg = cell.overrideCfgScale ?? context.cfgScale;
@@ -1159,6 +1222,11 @@ class GenerationRunner {
       source: img2img ? source : null,
       denoisingStrength: (cell.overrideDenoisingStrength ?? context.denoisingStrength).clamp(0.0, 1.0).toDouble(),
       resizeMode: context.resizeMode,
+      mask: img2img && source != null ? mask : null,
+      maskBlur: context.maskBlur,
+      maskedContent: context.maskedContent,
+      inpaintOnlyMasked: context.inpaintOnlyMasked,
+      onlyMaskedPadding: context.onlyMaskedPadding,
     );
   }
 

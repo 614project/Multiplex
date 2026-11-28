@@ -18,6 +18,17 @@ class Img2ImgSource {
   final String fileName;
 }
 
+/// The inpainting mask of an img2img request: a grayscale image the size of the source image,
+/// white where the source is repainted.
+class InpaintMask {
+  const InpaintMask({required this.bytes, required this.fileName});
+
+  final Uint8List bytes;
+
+  /// Stable name of the stored mask file; used for the ComfyUI upload.
+  final String fileName;
+}
+
 /// Body of `POST /sdapi/v1/txt2img`, or of `/sdapi/v1/img2img` when [source] is set. The same request
 /// is queued through Agent Scheduler and translated into a ComfyUI workflow. Null fields are omitted
 /// from the JSON.
@@ -50,6 +61,11 @@ class GenerationRequest {
     this.source,
     this.denoisingStrength = Img2ImgDefaults.denoisingStrength,
     this.resizeMode = Img2ImgResizeModes.justResize,
+    this.mask,
+    this.maskBlur = InpaintDefaults.maskBlur,
+    this.maskedContent = InpaintDefaults.maskedContent,
+    this.inpaintOnlyMasked = false,
+    this.onlyMaskedPadding = InpaintDefaults.onlyMaskedPadding,
   });
 
   String prompt;
@@ -92,7 +108,22 @@ class GenerationRequest {
   /// img2img only: one of [Img2ImgResizeModes].
   String resizeMode;
 
+  /// Inpainting mask of the [source] image; null repaints the whole image.
+  InpaintMask? mask;
+
+  /// Inpainting: how many pixels the mask edge is blurred.
+  int maskBlur;
+
+  /// Inpainting: one of [InpaintMaskedContent].
+  String maskedContent;
+
+  /// Inpainting: generate only the masked area (plus [onlyMaskedPadding]) at full resolution.
+  /// WebUI only; ComfyUI always inpaints the whole picture.
+  bool inpaintOnlyMasked;
+  int onlyMaskedPadding;
+
   bool get isImg2Img => source != null;
+  bool get isInpaint => source != null && mask != null;
   String get webUiPath => isImg2Img ? '/sdapi/v1/img2img' : '/sdapi/v1/txt2img';
   String get agentSchedulerQueuePath =>
       isImg2Img ? '/agent-scheduler/v1/queue/img2img' : '/agent-scheduler/v1/queue/txt2img';
@@ -104,9 +135,18 @@ class GenerationRequest {
     };
 
     final source = this.source;
+    final mask = source == null ? null : this.mask;
     return {
       if (source != null) 'init_images': [base64.encode(source.bytes)],
       if (source != null) 'resize_mode': Img2ImgResizeModes.webUiIndex(resizeMode),
+      if (mask != null) ...{
+        'mask': base64.encode(mask.bytes),
+        'mask_blur': maskBlur.clamp(0, InpaintDefaults.maxMaskBlur),
+        'inpainting_fill': InpaintMaskedContent.webUiIndex(maskedContent),
+        'inpaint_full_res': inpaintOnlyMasked,
+        'inpaint_full_res_padding': onlyMaskedPadding.clamp(0, InpaintDefaults.maxOnlyMaskedPadding),
+        'inpainting_mask_invert': 0,
+      },
       'prompt': prompt,
       'negative_prompt': ?negativePrompt,
       'steps': steps,

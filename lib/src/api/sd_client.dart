@@ -336,12 +336,14 @@ class SdClient {
     CancellationToken token, {
     required String clientId,
     String? sourceImageName,
+    String? maskImageName,
   }) async {
     metadata ??= await getComfyMetadata(baseUrl, token);
     final checkpoint = _resolveComfyCheckpoint(request, metadata.checkpointNames);
     final prompt = ComfyWorkflow.buildPrompt(
       request,
       sourceImageName: sourceImageName,
+      maskImageName: maskImageName,
       imageScaleMethod: ComfyWorkflow.resolveImageScaleMethod(metadata.imageScaleMethods),
       checkpoint: checkpoint,
       latentUpscaleMethod: ComfyWorkflow.resolveLatentUpscaleMethod(

@@ -14,6 +14,7 @@ class CellSnapshot {
     this.overrideHeight,
     this.overrideNegativePrompt = '',
     this.sourceImagePath,
+    this.maskImagePath,
     this.overrideDenoisingStrength,
   });
 
@@ -28,6 +29,9 @@ class CellSnapshot {
 
   /// Absolute path of the cell's own img2img source image; null uses the project's.
   final String? sourceImagePath;
+
+  /// Inpainting mask of the cell's own source image.
+  final String? maskImagePath;
   final double? overrideDenoisingStrength;
 }
 
@@ -67,6 +71,11 @@ class GenerationContext {
     this.denoisingStrength = Img2ImgDefaults.denoisingStrength,
     this.resizeMode = Img2ImgResizeModes.justResize,
     this.useSourceImageSize = true,
+    this.maskImagePath,
+    this.maskBlur = InpaintDefaults.maskBlur,
+    this.maskedContent = InpaintDefaults.maskedContent,
+    this.inpaintOnlyMasked = false,
+    this.onlyMaskedPadding = InpaintDefaults.onlyMaskedPadding,
     required this.pollingRecoveryGraceSeconds,
     required this.repeatCount,
     required this.targets,
@@ -107,6 +116,13 @@ class GenerationContext {
   final double denoisingStrength;
   final String resizeMode;
   final bool useSourceImageSize;
+
+  /// Inpainting mask of the project's source image.
+  final String? maskImagePath;
+  final int maskBlur;
+  final String maskedContent;
+  final bool inpaintOnlyMasked;
+  final int onlyMaskedPadding;
   final int pollingRecoveryGraceSeconds;
   final int repeatCount;
 
@@ -119,6 +135,9 @@ class GenerationContext {
 
   /// The source image [cell] is generated from in img2img mode, or null when it has none.
   String? sourceImageFor(CellSnapshot cell) => cell.sourceImagePath ?? sourceImagePath;
+
+  /// The inpainting mask of [cell]'s source image, or null to repaint the whole image.
+  String? maskImageFor(CellSnapshot cell) => cell.sourceImagePath != null ? cell.maskImagePath : maskImagePath;
 
   static List<CellSnapshot> roundRobin(List<CellSnapshot> cells, int repeatCount) => [
     for (var round = 0; round < (repeatCount < 1 ? 1 : repeatCount); round++) ...cells,
