@@ -7,6 +7,7 @@ import '../../models/img2img.dart';
 import '../../models/lora_selection.dart';
 import '../../state/app_state.dart';
 import '../../state/project_session.dart';
+import '../common/file_drop.dart';
 import '../common/number_field.dart';
 import '../common/prompt_field.dart';
 import '../common/section_card.dart';
@@ -554,6 +555,8 @@ class _Img2ImgSection extends StatelessWidget {
               masked: session.projectMaskImagePath != null,
               onEditMask: () => editProjectMask(context, session),
               onRemoveMask: () => session.setProjectMask(null),
+              dropLabel: 'Use as the project source image',
+              onDropImages: (images) => ImageDrops.setProjectSource(context, session, images),
             ),
             const SizedBox(height: 8),
             Text(

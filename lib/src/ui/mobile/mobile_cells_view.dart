@@ -7,6 +7,7 @@ import '../../state/cell_model.dart';
 import '../../state/project_session.dart';
 import '../cell_detail/cell_detail_page.dart';
 import '../common/cell_image.dart';
+import '../common/file_drop.dart';
 import '../common/server_status.dart';
 import '../common/source_image.dart';
 import '../theme.dart';
@@ -105,7 +106,7 @@ class MobileCellTile extends StatelessWidget {
         final preview = cell.livePreview;
         final selected = cell.isSelected;
         final source = session.isImg2Img ? session.sourceImageFor(cell) : null;
-        return AnimatedScale(
+        final tile = AnimatedScale(
           duration: const Duration(milliseconds: 160),
           scale: selecting && selected ? 0.94 : 1,
           child: Material(
@@ -236,6 +237,12 @@ class MobileCellTile extends StatelessWidget {
               ),
             ),
           ),
+        );
+        return CellDropZone(
+          session: session,
+          cell: cell,
+          borderRadius: const BorderRadius.all(Radius.circular(24)),
+          child: tile,
         );
       },
     );

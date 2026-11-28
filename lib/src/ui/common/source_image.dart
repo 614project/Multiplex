@@ -10,6 +10,7 @@ import '../inpaint/mask_editor_page.dart';
 import '../platform_actions.dart';
 import '../theme.dart';
 import 'cell_image.dart';
+import 'file_drop.dart';
 
 /// Lets the user pick an image and stores it as a source image of [session]. Returns the stored
 /// copy's path, or null when the picker was cancelled or the file is not a supported image.
@@ -230,6 +231,8 @@ class SourceImagePanel extends StatelessWidget {
     this.masked = false,
     this.onEditMask,
     this.onRemoveMask,
+    this.onDropImages,
+    this.dropLabel = 'Use as the source image',
   });
 
   final String? path;
@@ -245,6 +248,10 @@ class SourceImagePanel extends StatelessWidget {
   final VoidCallback? onEditMask;
   final VoidCallback? onRemoveMask;
 
+  /// Takes images dropped onto the panel; null ignores drops.
+  final Future<void> Function(List<String> images)? onDropImages;
+  final String dropLabel;
+
   /// The image shown is not this item's own (a cell showing the project's image).
   final bool inherited;
   final String emptyText;
@@ -255,7 +262,7 @@ class SourceImagePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final path = this.path;
-    return Row(
+    final panel = Row(
       children: [
         InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -306,6 +313,17 @@ class SourceImagePanel extends StatelessWidget {
         ),
       ],
     );
+    final onDropImages = this.onDropImages;
+    if (onDropImages == null || !enabled) {
+      return panel;
+    }
+
+    return FileDropZone(
+      label: dropLabel,
+      borderRadius: BorderRadius.circular(14),
+      onImages: onDropImages,
+      child: panel,
+    );
   }
 }
 
@@ -337,6 +355,8 @@ class CellSourcePanel extends StatelessWidget {
       masked: session.maskImageFor(cell) != null,
       onEditMask: () => editCellMask(context, session, cell),
       onRemoveMask: cell.maskImagePath == null ? null : () => session.setCellMask(cell, null),
+      dropLabel: 'Use as the source image of ${cell.displayName}',
+      onDropImages: (images) => ImageDrops.setCellSource(context, session, cell, images),
     );
   }
 }

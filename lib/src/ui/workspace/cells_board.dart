@@ -9,6 +9,7 @@ import '../actions.dart';
 import '../cell_detail/cell_detail_page.dart';
 import '../common/cell_image.dart';
 import '../common/dialogs.dart';
+import '../common/file_drop.dart';
 import '../common/prompt_field.dart';
 import '../common/source_image.dart';
 import '../theme.dart';
@@ -337,48 +338,52 @@ class ListCellCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: cell,
-      builder: (context, _) => _SelectableCard(
-        selected: cell.isSelected,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: minHeight),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 220,
-                    child: CellPreview(session: session, cell: cell, decodeWidth: 220),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _CellHeader(
-                          session: session,
-                          cell: cell,
-                          dragHandle: ReorderableDragStartListener(
-                            index: index,
-                            child: const MouseRegion(
-                              cursor: SystemMouseCursors.grab,
-                              child: Padding(padding: EdgeInsets.all(4), child: Icon(Icons.drag_indicator, size: 20)),
+      builder: (context, _) => CellDropZone(
+        session: session,
+        cell: cell,
+        child: _SelectableCard(
+          selected: cell.isSelected,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      child: CellPreview(session: session, cell: cell, decodeWidth: 220),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _CellHeader(
+                            session: session,
+                            cell: cell,
+                            dragHandle: ReorderableDragStartListener(
+                              index: index,
+                              child: const MouseRegion(
+                                cursor: SystemMouseCursors.grab,
+                                child: Padding(padding: EdgeInsets.all(4), child: Icon(Icons.drag_indicator, size: 20)),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        PromptField(
-                          hint: 'Cell prompt',
-                          value: cell.prompt,
-                          minLines: 4,
-                          maxLines: 12,
-                          onChanged: (value) => cell.prompt = value,
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          PromptField(
+                            hint: 'Cell prompt',
+                            value: cell.prompt,
+                            minLines: 4,
+                            maxLines: 12,
+                            onChanged: (value) => cell.prompt = value,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -456,7 +461,7 @@ class GridCellCard extends StatelessWidget {
               ),
             ),
           );
-          return card;
+          return CellDropZone(session: session, cell: cell, child: card);
         },
       ),
     );

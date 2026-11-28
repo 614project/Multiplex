@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'state/app_messenger.dart';
 import 'state/app_state.dart';
 import 'state/background_activity.dart';
+import 'ui/common/file_drop.dart';
 import 'ui/desktop/desktop_shell.dart';
 import 'ui/layout.dart';
 import 'ui/mobile/mobile_shell.dart';
@@ -139,6 +140,7 @@ class _MultiplexAppState extends State<MultiplexApp> {
                   theme: buildTheme(light),
                   darkTheme: buildTheme(dark),
                   scrollBehavior: const _AppScrollBehavior(),
+                  builder: (context, child) => FileDropHost(child: child!),
                   home: _Home(error: _initializationError),
                 ),
               );
@@ -195,9 +197,11 @@ class _Home extends StatelessWidget {
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          WindowClass.fromWidth(constraints.maxWidth).usesMobileLayout ? const MobileShell() : const DesktopShell(),
+    return ProjectDropZone(
+      child: LayoutBuilder(
+        builder: (context, constraints) =>
+            WindowClass.fromWidth(constraints.maxWidth).usesMobileLayout ? const MobileShell() : const DesktopShell(),
+      ),
     );
   }
 }
