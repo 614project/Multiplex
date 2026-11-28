@@ -57,8 +57,15 @@ jobs:
             exit 1
           fi
 
-          sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
-          flags=(--title "Multiplex $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes)
+          # What's new in this version (.github/changelog/<version>.md, optional), then the downloads.
+          notes="$RUNNER_TEMP/notes.md"
+          : > "$notes"
+          if [[ -f ".github/changelog/$VERSION.md" ]]; then
+            cat ".github/changelog/$VERSION.md" >> "$notes"
+            printf '\n' >> "$notes"
+          fi
+          sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md >> "$notes"
+          flags=(--title "Multiplex $VERSION" --notes-file "$notes" --generate-notes)
           if [[ "$VERSION" == *-* ]]; then
             flags+=(--prerelease)
           fi

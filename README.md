@@ -1,6 +1,6 @@
 # Multiplex
 
-Multiplex batches Stable Diffusion txt2img and img2img requests across many prompt cells. Each project keeps
+Multiplex batches Stable Diffusion txt2img, img2img and inpainting requests across many prompt cells. Each project keeps
 shared generation settings, each cell adds its own prompt and optional overrides, and one press of
 **Generate** runs every cell (or only the selected ones) against a Stable Diffusion WebUI (A1111) or ComfyUI
 server.
@@ -40,6 +40,12 @@ asks once as well (**System Settings → Privacy & Security → Open Anyway**).
 - **Image to image**: start from a source image, shared by the project or chosen per cell, with
   denoising strength, resize mode and the output size taken from the source. See
   [Image to image](#image-to-image).
+- **Inpainting**: paint a mask on a source image to repaint only part of it, with mask blur, masked content
+  and "only masked". See [Inpainting](#inpainting).
+- **Drag and drop**: drop images on a cell, the cell list or a source image, and drop project files anywhere
+  to import them. See [Drag and drop](#drag-and-drop).
+- **Generation keeps going in the background**, with a progress notification and a "finished" alert. See
+  [Generating in the background](#generating-in-the-background).
 - WebUI generation modes: `Standard`, `Polling (Proxy Safe)` and `Agent Scheduler`. ComfyUI uses built-in
   txt2img and img2img workflows, so no workflow JSON is needed.
 - Live previews and progress in the header, the project list and the mobile dock.
@@ -125,6 +131,70 @@ page marks image to image results with an `img2img` chip and shows their denoisi
 
 ![Image to image on a phone](docs/screenshots/img2img-mobile.png)
 
+## Inpainting
+
+Inpainting repaints only the part of a source image you paint over; the rest stays as it was.
+
+- In the project settings, choose **Paint mask** next to the project source image. For a single cell, use
+  **Paint inpainting mask…** in the cell menu, the source button in the cell header, or the cell editor on
+  phones. A cell that uses the project's image gets its own copy of the image for its mask, so other cells
+  are not affected.
+- The editor has a brush and an eraser with an adjustable size, undo and redo, and **Invert**, **Mask
+  everything** and **Clear** in its menu. One finger or the left mouse button paints. Two fingers, the right
+  or middle mouse button, or a trackpad move the view, and pinching or scrolling zooms. On a keyboard:
+  `Ctrl/⌘+Z` undoes, `Ctrl/⌘+Shift+Z` or `Ctrl+Y` redoes, `B` and `E` switch tools, and `[` and `]` change
+  the brush size.
+- Masked source images show a brush badge. **Remove mask** goes back to repainting the whole image, and
+  choosing a different source image drops its mask.
+- The **Inpainting** part of the image to image settings applies to every masked image:
+  - **Mask blur** softens the mask edge.
+  - **Masked content** sets what the masked area starts from: *Original* (the source, good for changing
+    details), *Fill*, *Latent noise* or *Latent nothing* (good for replacing or removing things, with a high
+    denoising strength).
+  - **Inpaint area**: *Whole picture* generates the whole image and keeps the unmasked part. *Only masked*
+    generates just the masked area, plus some padding, at full resolution and pastes it back. That is good
+    for small details. *Only masked* is WebUI only.
+
+Masks are stored next to the source images and travel with exports. Inpainted results get an `Inpaint` chip
+in the image details.
+
+![Mask editor](docs/screenshots/inpaint-mask-editor.png)
+
+![Inpainting settings](docs/screenshots/inpaint-settings.png)
+
+## Drag and drop
+
+On Windows, macOS, Linux and Android you can drag files from your file manager (or another app) onto
+Multiplex:
+
+| Drop | On | Result |
+| --- | --- | --- |
+| An image | A cell | Becomes the cell's source image |
+| An image | The project or cell source image panel | Becomes that source image |
+| Images | Anywhere else on the project view | A new cell for each image, named after the file and using it as its source |
+| Project files (`.json`) | Anywhere | Imported, like **Import projects** |
+
+Dropping a source image turns image to image on. While you drag, the target under the pointer is outlined and
+a bar at the bottom says what a drop will do.
+
+## Generating in the background
+
+Switching to another app doesn't stop a queue:
+
+- **Android** runs a foreground service while generating. Its notification shows the current job and the
+  progress, and Multiplex keeps the CPU and Wi-Fi awake until the queue is empty. Android 13 and later ask
+  once for permission to show notifications. Some devices still stop optimized apps, so **Settings →
+  Background → Battery optimization** opens the system setting where you can allow Multiplex to run
+  unrestricted.
+- **iOS** gives apps only a few minutes in the background. Multiplex asks for that time and shows the
+  progress in a notification. If iOS pauses the app before the queue is done, a notification asks you to
+  open it again, and the remaining images then continue.
+- **Desktops** keep the computer from going to sleep while generating. When the window loses focus, a
+  notification shows the progress (on Windows it is shown once instead of updating).
+
+When a run ends while Multiplex is in the background, a notification says how many images were made and how
+many failed. Both behaviors can be turned off under **Settings → Background**.
+
 ## Server setup
 
 - **WebUI (A1111 / Forge)**: start it with `--api`. Add `--listen` if the app runs on another device (a phone,
@@ -146,7 +216,8 @@ exported JSON.
 
 WebUI:
 - `POST /sdapi/v1/txt2img`, or `POST /sdapi/v1/img2img` with `init_images`, `denoising_strength` and
-  `resize_mode`
+  `resize_mode`; inpainting adds `mask`, `mask_blur`, `inpainting_fill`,
+  `inpaint_full_res` and `inpaint_full_res_padding`
 - `GET /sdapi/v1/progress` and `POST /internal/progress`, for live previews and proxy-safe recovery
 - `POST /sdapi/v1/interrupt`
 - The Agent Scheduler queue (`/queue/txt2img` or `/queue/img2img`), task and result endpoints
@@ -161,6 +232,11 @@ ComfyUI:
   `multiplex-source-….png`). The workflow then loads it with `LoadImage`, fits it with `ImageScale`
   (`ImagePadForOutpaint` for *Resize and fill*, or `LatentUpscale` after encoding for the latent mode),
   encodes it with `VAEEncode`, and sets the sampler's `denoise`.
+- For inpainting, the mask is fitted to the output size the way the source is (the borders that *Resize and
+  fill* adds are masked too), blurred, and uploaded once per job and size. The workflow reads it with
+  `ImageToMask`, samples only the masked area with `SetLatentNoiseMask` (*Original*) or
+  `VAEEncodeForInpaint` (the other masked content options), and pastes the result over the source with
+  `ImageCompositeMasked`.
 
 ## Prompt composition
 
@@ -208,6 +284,7 @@ The data root is the platform's application support folder, or `MULTIPLEX_DATA_D
 <root>/projects/<project-id>/project.json
 <root>/projects/<project-id>/cells/<cell-id>/<yyyyMMdd_HHmmssfff>.png
 <root>/projects/<project-id>/sources/source-<id>.png              (image to image source images)
+<root>/projects/<project-id>/sources/mask-<id>.png                (inpainting masks)
 <root>/prompt-autocomplete/{danbooru,extra-quality-tags,custom-tags}.csv
 <root>/logs/multiplex.log
 ```
@@ -327,7 +404,11 @@ lib/src/
    final response is then recovered from the progress preview.
 5. If ComfyUI lists are empty, open `/object_info` on the server and check that the built-in nodes are
    exposed.
-6. For anything unexpected, check `logs/multiplex.log` in the data root.
+6. If generation stops while an Android phone is locked, set Multiplex to unrestricted under **Settings →
+   Background → Battery optimization**.
+7. On Linux, notifications need a notification server (every desktop environment has one). Without a D-Bus
+   session they are skipped.
+8. For anything unexpected, check `logs/multiplex.log` in the data root.
 
 ## Credits
 
