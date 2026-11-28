@@ -3,18 +3,23 @@ package io.github.project614.multiplex
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
- * Hosts the "background" channel: a partial wake lock (plus a Wi-Fi lock) that keeps generation
- * running with the screen off while the foreground service is active, and a shortcut to the
- * battery optimization settings.
+ * Hosts two channels:
+ * - "background": a partial wake lock (plus a Wi-Fi lock) that keeps generation running with the
+ *   screen off while the foreground service is active, and a shortcut to the battery optimization
+ *   settings.
+ * - "update": hands a downloaded APK to the system installer.
  */
 class MainActivity : FlutterActivity() {
     private var wakeLock: PowerManager.WakeLock? = null
@@ -43,6 +48,44 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "installApk" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) {
+                        result.error("bad_args", "No APK path", null)
+                    } else {
+                        try {
+                            result.success(installApk(File(path)))
+                        } catch (error: Exception) {
+                            result.error("install_failed", error.message, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /**
+     * Opens the system installer for [apk] (in the cache folder shared through the FileProvider).
+     * Without permission to install apps, opens that setting instead and returns "needsPermission".
+     */
+    private fun installApk(apk: File): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return "needsPermission"
+        }
+
+        val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        return "started"
     }
 
     override fun onDestroy() {
@@ -85,6 +128,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "io.github.project614.multiplex/background"
+        private const val UPDATE_CHANNEL = "io.github.project614.multiplex/update"
         private const val WAKE_LOCK_TIMEOUT_MS = 6L * 60 * 60 * 1000
     }
 }

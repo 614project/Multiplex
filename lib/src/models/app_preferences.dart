@@ -29,6 +29,9 @@ class AppPreferences {
     this.projectsPaneExpanded = true,
     this.backgroundNotifications = true,
     this.keepRunningWhileGenerating = true,
+    this.checkForUpdates = true,
+    this.lastUpdateCheck,
+    this.skippedUpdateVersion = '',
   });
 
   static const defaultSeedColor = 0xFF5B5BD6;
@@ -67,6 +70,13 @@ class AppPreferences {
   /// Android, extra background time on iOS, no system sleep on desktops.
   bool keepRunningWhileGenerating;
 
+  /// Look for a newer release on GitHub at startup (at most twice a day).
+  bool checkForUpdates;
+  DateTime? lastUpdateCheck;
+
+  /// A release the user chose to skip; it isn't offered again at startup.
+  String skippedUpdateVersion;
+
   void normalize() {
     globalApiBaseUrl = globalApiBaseUrl.trim();
     defaultTimeoutSeconds = defaultTimeoutSeconds <= 0 ? defaultTimeout : defaultTimeoutSeconds;
@@ -103,6 +113,9 @@ class AppPreferences {
     'projectsPaneExpanded': projectsPaneExpanded,
     'backgroundNotifications': backgroundNotifications,
     'keepRunningWhileGenerating': keepRunningWhileGenerating,
+    'checkForUpdates': checkForUpdates,
+    'lastUpdateCheck': lastUpdateCheck?.toUtc().toIso8601String(),
+    'skippedUpdateVersion': skippedUpdateVersion,
   };
 
   factory AppPreferences.fromJson(Object? json) {
@@ -139,6 +152,9 @@ class AppPreferences {
       backgroundNotifications: JsonRead.boolean(map, 'backgroundNotifications') ?? defaults.backgroundNotifications,
       keepRunningWhileGenerating:
           JsonRead.boolean(map, 'keepRunningWhileGenerating') ?? defaults.keepRunningWhileGenerating,
+      checkForUpdates: JsonRead.boolean(map, 'checkForUpdates') ?? defaults.checkForUpdates,
+      lastUpdateCheck: JsonRead.dateTime(map, 'lastUpdateCheck'),
+      skippedUpdateVersion: JsonRead.string(map, 'skippedUpdateVersion') ?? '',
     );
     preferences.normalize();
     return preferences;

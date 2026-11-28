@@ -46,6 +46,7 @@ asks once as well (**System Settings → Privacy & Security → Open Anyway**).
   to import them. See [Drag and drop](#drag-and-drop).
 - **Generation keeps going in the background**, with a progress notification and a "finished" alert. See
   [Generating in the background](#generating-in-the-background).
+- **In-app updates**: new releases are offered at startup and installed from the app. See [Updates](#updates).
 - WebUI generation modes: `Standard`, `Polling (Proxy Safe)` and `Agent Scheduler`. ComfyUI uses built-in
   txt2img and img2img workflows, so no workflow JSON is needed.
 - Live previews and progress in the header, the project list and the mobile dock.
@@ -176,6 +177,20 @@ Multiplex:
 
 Dropping a source image turns image to image on. While you drag, the target under the pointer is outlined and
 a bar at the bottom says what a drop will do.
+
+## Updates
+
+Multiplex looks for a new release on GitHub at startup (at most twice a day) and offers it in a banner:
+
+- **Android** downloads the APK and opens the system installer. The first time, Android asks to allow
+  Multiplex to install apps.
+- **Windows** downloads and starts the installer, which closes Multiplex and updates it in place. Portable
+  copies download the zip and show it in its folder, to unpack over the old files.
+- **macOS** opens the new disk image; **Linux** opens the `.deb` (or shows the `.tar.gz` of a portable copy).
+- **iOS** opens the release page, since sideloaded apps have to be installed with AltStore or Sideloadly.
+
+**Settings → Updates** shows the version, checks on request and turns the startup check off. A release can be
+skipped from the banner. Projects and settings stay where they are when updating.
 
 ## Generating in the background
 
@@ -335,11 +350,13 @@ files and a `SHA256SUMS.txt`.
 
 ### Android signing
 
-Android only installs an update over an existing app when both are signed with the same key. To sign the APK
-with your own key, create a keystore once and add these repository secrets:
+Android only installs an update over an existing app when both are signed with the same key, so every release
+must be signed with one release key. Create it once and add two repository secrets (**Settings → Secrets and
+variables → Actions**):
 
 ```sh
-keytool -genkeypair -v -keystore multiplex-release.jks -alias multiplex -keyalg RSA -keysize 4096 -validity 10000
+keytool -genkeypair -keystore multiplex-release.jks -storetype PKCS12 -alias multiplex \
+  -keyalg RSA -keysize 4096 -validity 10000
 base64 -w0 multiplex-release.jks   # value for ANDROID_KEYSTORE_BASE64
 ```
 
@@ -347,14 +364,14 @@ base64 -w0 multiplex-release.jks   # value for ANDROID_KEYSTORE_BASE64
 | --- | --- |
 | `ANDROID_KEYSTORE_BASE64` | The keystore file, base64-encoded |
 | `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
-| `ANDROID_KEY_ALIAS` | The key alias (`multiplex` above) |
-| `ANDROID_KEY_PASSWORD` | The key password, if it differs from the keystore password |
+| `ANDROID_KEY_ALIAS` | Optional: the key alias, if it isn't `multiplex` |
+| `ANDROID_KEY_PASSWORD` | Optional: the key password, if it differs from the keystore password |
 
-Without these secrets, the APK is signed with a temporary key generated for that run, and the workflow shows a
-warning. Such an APK installs fine, but a later build signed with a different key can only be installed after
-uninstalling the old one. Uninstalling deletes the app's projects, so export them first. For local builds, the
-same values go in `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), which git
-ignores.
+Keep a backup of the keystore and its password: a release signed with another key can't update installed apps.
+The release workflow stops with an error when the secrets are missing or don't open the keystore, and the run
+summary shows the certificate fingerprint. Test builds (CI) without the secrets are signed with a temporary key
+instead, so they can't update a release install. For local builds, the same values go in
+`android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), which git ignores.
 
 ## Tests
 

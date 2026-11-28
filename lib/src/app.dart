@@ -8,11 +8,13 @@ import 'package:provider/provider.dart';
 import 'state/app_messenger.dart';
 import 'state/app_state.dart';
 import 'state/background_activity.dart';
+import 'state/update_controller.dart';
 import 'ui/common/file_drop.dart';
 import 'ui/desktop/desktop_shell.dart';
 import 'ui/layout.dart';
 import 'ui/mobile/mobile_shell.dart';
 import 'ui/settings/app_settings_page.dart';
+import 'ui/settings/update_dialog.dart';
 import 'ui/theme.dart';
 
 class MultiplexApp extends StatefulWidget {
@@ -21,12 +23,16 @@ class MultiplexApp extends StatefulWidget {
     required this.appState,
     this.initialization,
     this.backgroundPlatform = const NoBackgroundPlatform(),
+    this.updates,
   });
 
   final AppState appState;
 
   /// Notifications and keep-alive while generating in the background.
   final BackgroundPlatform backgroundPlatform;
+
+  /// Looks for new releases; null turns the update check off (tests, local tools).
+  final UpdateController? updates;
 
   /// Completes when [AppState.initialize] finished (or failed).
   final Future<void>? initialization;
@@ -37,6 +43,7 @@ class MultiplexApp extends StatefulWidget {
 
 class _MultiplexAppState extends State<MultiplexApp> {
   final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final StreamSubscription<AppMessage> _messages = widget.appState.messenger.stream.listen(_showMessage);
   late final BackgroundActivity _background = BackgroundActivity(
     widget.appState,
@@ -66,6 +73,53 @@ class _MultiplexAppState extends State<MultiplexApp> {
         setState(() => _initializationError = error);
       }
     });
+    if (widget.updates != null) {
+      unawaited(_checkForUpdates());
+    }
+  }
+
+  /// Looks for a new release shortly after startup and offers it in a banner.
+  Future<void> _checkForUpdates() async {
+    try {
+      await widget.initialization;
+    } catch (_) {
+      return;
+    }
+
+    await Future<void>.delayed(const Duration(seconds: 4));
+    final updates = widget.updates;
+    final release = mounted && updates != null ? await updates.checkAtStartup() : null;
+    final messenger = _messengerKey.currentState;
+    if (release == null || updates == null || messenger == null || !mounted) {
+      return;
+    }
+
+    messenger.showMaterialBanner(
+      MaterialBanner(
+        leading: const Icon(Icons.system_update_alt),
+        content: Text('Multiplex ${release.version} is available. You have ${updates.currentLabel}.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              updates.skip(release);
+              messenger.hideCurrentMaterialBanner();
+            },
+            child: const Text('Skip this version'),
+          ),
+          TextButton(onPressed: messenger.hideCurrentMaterialBanner, child: const Text('Later')),
+          FilledButton(
+            onPressed: () {
+              messenger.hideCurrentMaterialBanner();
+              final context = _navigatorKey.currentContext;
+              if (context != null) {
+                unawaited(showUpdateDialog(context, updates));
+              }
+            },
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -113,7 +167,7 @@ class _MultiplexAppState extends State<MultiplexApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<AppState>.value(
+    final app = ChangeNotifierProvider<AppState>.value(
       value: widget.appState,
       child: Builder(
         builder: (context) {
@@ -134,6 +188,7 @@ class _MultiplexAppState extends State<MultiplexApp> {
                 value: DynamicColorSupport(available: dynamicAvailable),
                 child: MaterialApp(
                   title: 'Multiplex',
+                  navigatorKey: _navigatorKey,
                   debugShowCheckedModeBanner: false,
                   scaffoldMessengerKey: _messengerKey,
                   themeMode: themeMode,
@@ -149,6 +204,8 @@ class _MultiplexAppState extends State<MultiplexApp> {
         },
       ),
     );
+    final updates = widget.updates;
+    return updates == null ? app : UpdateScope(controller: updates, child: app);
   }
 }
 

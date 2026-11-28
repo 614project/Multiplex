@@ -18,6 +18,7 @@ import '../layout.dart';
 import '../platform_actions.dart';
 import '../theme.dart';
 import '../workspace/project_settings_view.dart';
+import 'update_dialog.dart';
 
 /// Whether the platform offers a dynamic (wallpaper/accent based) color scheme.
 class DynamicColorSupport {
@@ -263,6 +264,17 @@ class AppSettingsPage extends StatelessWidget {
           ],
         ),
       ),
+      if (UpdateScope.maybeOf(context) case final updates?)
+        SectionCard(
+          icon: Icons.system_update_alt,
+          title: 'Updates',
+          subtitle: 'New releases from GitHub',
+          child: UpdateSettingsSection(
+            controller: updates,
+            checkAutomatically: prefs.checkForUpdates,
+            onCheckAutomaticallyChanged: (value) => update((prefs) => prefs.checkForUpdates = value),
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(

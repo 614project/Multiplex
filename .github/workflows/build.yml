@@ -13,6 +13,10 @@ on:
         description: Build and package every platform after the tests
         type: boolean
         default: true
+      require-signing:
+        description: Fail instead of signing the APK with a temporary key when the signing secrets are missing
+        type: boolean
+        default: false
     outputs:
       version:
         description: The resolved version, e.g. 1.2.0 or 1.2.0-beta.1
@@ -200,18 +204,33 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_SIGNING: ${{ inputs.require-signing }}
         run: |
-          if [[ -z "$KEYSTORE_BASE64" ]]; then
-            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; the APK is signed with a temporary debug key."
+          # Android only installs an update over an app signed with the same key, so releases must
+          # always use the release key. A temporary key is only acceptable for test builds.
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            if [[ "$REQUIRE_SIGNING" == true ]]; then
+              echo "::error::Set the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets (README, Android signing). Releases signed with a temporary key can't update an installed app."
+              exit 1
+            fi
+            echo "::warning::The Android signing secrets are not set; the APK is signed with a temporary debug key."
             exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          alias="${KEY_ALIAS:-multiplex}"
+          # Fails early, with a clear message, on a wrong password or alias.
+          if ! keytool -list -keystore android/app/release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$alias" > /dev/null; then
+            echo "::error::The keystore in ANDROID_KEYSTORE_BASE64 can't be opened with ANDROID_KEYSTORE_PASSWORD, or has no key named '$alias'."
+            exit 1
+          fi
           {
             echo "storeFile=release.jks"
             echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
+            echo "keyAlias=$alias"
             echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } > android/key.properties
+          keytool -list -v -keystore android/app/release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$alias" \
+            | grep -m1 'SHA256:' | sed 's/^[[:space:]]*/Signing certificate /' >> "$GITHUB_STEP_SUMMARY"
       - run: flutter pub get
       - run: >-
           flutter build apk --release

@@ -3,13 +3,18 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'src/app.dart';
+import 'src/app_info.dart';
 import 'src/services/app_log.dart';
 import 'src/services/app_paths.dart';
+import 'src/services/app_updates.dart';
 import 'src/services/background_platform.dart';
+import 'src/services/update_installer.dart';
 import 'src/state/app_state.dart';
+import 'src/state/update_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +40,12 @@ Future<void> main() async {
       appState: appState,
       initialization: appState.initialize(),
       backgroundPlatform: NotificationBackgroundPlatform(),
+      updates: UpdateController(
+        app: appState,
+        service: UpdateService(clientFactory: http.Client.new),
+        installer: const PlatformUpdateInstaller(),
+        currentVersion: appVersion,
+      ),
     ),
   );
 }
