@@ -531,6 +531,7 @@ class _Img2ImgSection extends StatelessWidget {
       initiallyExpanded: !compact || enabled,
       summary: enabled
           ? 'On · denoise ${NumberField.format(settings.denoisingStrength, 2)} · ${settings.resizeMode}'
+                '${session.usesInpainting ? ' · inpainting' : ''}'
                 '${source == null ? ' · no project image' : ''}'
           : 'Off',
       trailing: Switch(
@@ -550,6 +551,9 @@ class _Img2ImgSection extends StatelessWidget {
               enabled: enabled,
               onChoose: () => chooseProjectSourceImage(context, session),
               onClear: source == null ? null : () => session.setProjectSourceImage(null),
+              masked: session.projectMaskImagePath != null,
+              onEditMask: () => editProjectMask(context, session),
+              onRemoveMask: () => session.setProjectMask(null),
             ),
             const SizedBox(height: 8),
             Text(
@@ -588,9 +592,108 @@ class _Img2ImgSection extends StatelessWidget {
                 'The output size follows each source image, rounded to a multiple of 8. Cell size overrides still apply.',
               ),
             ),
+            const Divider(height: 24),
+            _InpaintSettings(session: session, enabled: enabled),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Inpainting options; they apply to source images that have a mask.
+class _InpaintSettings extends StatelessWidget {
+  const _InpaintSettings({required this.session, required this.enabled});
+
+  final ProjectSession session;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = session.settings;
+    final note = context.text.bodySmall?.copyWith(color: context.colors.onSurfaceVariant);
+    final comfy = session.settings.platform.isComfyUi;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.brush_outlined, size: 18, color: context.colors.tertiary),
+            const SizedBox(width: 8),
+            Text('Inpainting', style: context.text.titleSmall),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          session.usesInpainting
+              ? 'Only the painted part of masked source images is repainted.'
+              : 'Paint a mask on a source image to repaint only part of it. Images without a mask are '
+                    'repainted as a whole.',
+          style: note,
+        ),
+        const SizedBox(height: 12),
+        LabeledSlider(
+          label: 'Mask blur',
+          value: settings.maskBlur.toDouble(),
+          min: 0,
+          max: InpaintDefaults.maxMaskBlur.toDouble(),
+          divisions: InpaintDefaults.maxMaskBlur,
+          enabled: enabled,
+          format: (value) => '${value.round()} px',
+          onChanged: (value) => session.edit((settings) => settings.maskBlur = value.round()),
+        ),
+        const SizedBox(height: 8),
+        OptionDropdown(
+          label: 'Masked content',
+          value: settings.maskedContent,
+          options: InpaintMaskedContent.all,
+          enabled: enabled,
+          onSelected: (value) => session.edit((settings) => settings.maskedContent = value),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          InpaintMaskedContent.describe(settings.maskedContent) +
+              (comfy && settings.maskedContent != InpaintMaskedContent.original
+                  ? ' ComfyUI fills the masked area the same way for all three.'
+                  : ''),
+          style: note,
+        ),
+        const SizedBox(height: 12),
+        Text('Inpaint area', style: context.text.labelLarge),
+        const SizedBox(height: 6),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, icon: Icon(Icons.crop_free), label: Text('Whole picture')),
+            ButtonSegment(value: true, icon: Icon(Icons.center_focus_strong_outlined), label: Text('Only masked')),
+          ],
+          selected: {settings.inpaintOnlyMasked},
+          onSelectionChanged: enabled
+              ? (selection) => session.edit((settings) => settings.inpaintOnlyMasked = selection.first)
+              : null,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          comfy
+              ? 'ComfyUI always inpaints the whole picture.'
+              : settings.inpaintOnlyMasked
+              ? 'Generates the masked area at full resolution and pastes it back; good for small details.'
+              : 'Generates the whole picture and keeps the unmasked part.',
+          style: note,
+        ),
+        if (settings.inpaintOnlyMasked && !comfy) ...[
+          const SizedBox(height: 8),
+          LabeledSlider(
+            label: 'Padding',
+            value: settings.onlyMaskedPadding.toDouble(),
+            min: 0,
+            max: InpaintDefaults.maxOnlyMaskedPadding.toDouble(),
+            divisions: InpaintDefaults.maxOnlyMaskedPadding ~/ 4,
+            enabled: enabled,
+            format: (value) => '${value.round()} px',
+            onChanged: (value) => session.edit((settings) => settings.onlyMaskedPadding = value.round()),
+          ),
+        ],
+      ],
     );
   }
 }

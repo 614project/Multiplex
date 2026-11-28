@@ -15,6 +15,8 @@ enum CellMenuAction {
   rename,
   overrides,
   chooseSource,
+  paintMask,
+  removeMask,
   useProjectSource,
   openFolder,
   copy,
@@ -50,6 +52,19 @@ List<PopupMenuEntry<CellMenuAction>> buildCellMenuItems(ProjectSession session, 
       value: CellMenuAction.chooseSource,
       child: ListTile(leading: Icon(Icons.add_photo_alternate_outlined), title: Text('Choose source image…')),
     ),
+    if (session.sourceImageFor(cell) != null)
+      PopupMenuItem(
+        value: CellMenuAction.paintMask,
+        child: ListTile(
+          leading: const Icon(Icons.brush_outlined),
+          title: Text(session.maskImageFor(cell) != null ? 'Edit inpainting mask…' : 'Paint inpainting mask…'),
+        ),
+      ),
+    if (cell.maskImagePath != null)
+      const PopupMenuItem(
+        value: CellMenuAction.removeMask,
+        child: ListTile(leading: Icon(Icons.format_color_reset_outlined), title: Text('Remove mask')),
+      ),
     if (cell.sourceImagePath != null)
       const PopupMenuItem(
         value: CellMenuAction.useProjectSource,
@@ -96,6 +111,10 @@ Future<void> runCellMenuAction(
       await showCellOverridesDialog(context, session, cell);
     case CellMenuAction.chooseSource:
       await chooseCellSourceImage(context, session, cell);
+    case CellMenuAction.paintMask:
+      await editCellMask(context, session, cell);
+    case CellMenuAction.removeMask:
+      await session.setCellMask(cell, null);
     case CellMenuAction.useProjectSource:
       await session.setCellSourceImage(cell, null);
     case CellMenuAction.openFolder:

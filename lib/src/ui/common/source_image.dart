@@ -6,6 +6,7 @@ import '../../services/source_images.dart';
 import '../../state/app_state.dart';
 import '../../state/cell_model.dart';
 import '../../state/project_session.dart';
+import '../inpaint/mask_editor_page.dart';
 import '../platform_actions.dart';
 import '../theme.dart';
 import 'cell_image.dart';
@@ -37,6 +38,76 @@ Future<void> chooseCellSourceImage(BuildContext context, ProjectSession session,
   final path = await pickSourceImage(context, session);
   if (path != null) {
     await session.setCellSourceImage(cell, path);
+  }
+}
+
+/// Opens the mask editor for the project's source image and stores the result.
+Future<void> editProjectMask(BuildContext context, ProjectSession session) async {
+  final source = session.projectSourceImagePath;
+  if (source == null) {
+    return;
+  }
+
+  final messenger = context.read<AppState>().messenger;
+  final MaskEditResult? result;
+  try {
+    result = await openMaskEditor(
+      context,
+      sourcePath: source,
+      maskPath: session.projectMaskImagePath,
+      subtitle: 'Project source image',
+    );
+  } catch (error) {
+    messenger.error('Could not open the mask editor: ${SdClient.describeError(error)}');
+    return;
+  }
+
+  if (result == null) {
+    return;
+  }
+
+  try {
+    await session.setProjectMask(result.png);
+  } catch (error) {
+    messenger.error('Could not save the mask: ${SdClient.describeError(error)}');
+  }
+}
+
+/// Opens the mask editor for the image [cell] is generated from. A cell that uses the project's
+/// image gets it as its own, so the mask only applies to this cell.
+Future<void> editCellMask(BuildContext context, ProjectSession session, CellModel cell) async {
+  final source = session.sourceImageFor(cell);
+  if (source == null) {
+    return;
+  }
+
+  final messenger = context.read<AppState>().messenger;
+  final MaskEditResult? result;
+  try {
+    result = await openMaskEditor(
+      context,
+      sourcePath: source,
+      maskPath: session.maskImageFor(cell),
+      subtitle: cell.sourceImagePath == null ? '${cell.displayName} · from the project image' : cell.displayName,
+    );
+  } catch (error) {
+    messenger.error('Could not open the mask editor: ${SdClient.describeError(error)}');
+    return;
+  }
+
+  if (result == null) {
+    return;
+  }
+
+  try {
+    if (result.png == null && cell.sourceImagePath == null) {
+      // Nothing was painted on the project's image: the cell keeps using it unmasked.
+      return;
+    }
+
+    await session.setCellMask(cell, result.png);
+  } catch (error) {
+    messenger.error('Could not save the mask: ${SdClient.describeError(error)}');
   }
 }
 
@@ -85,11 +156,21 @@ class _SourceImageInfoTextState extends State<SourceImageInfoText> {
 /// A source image thumbnail. [inherited] dims it, for cells that use the project's image;
 /// without a [path] it shows an "add image" placeholder.
 class SourceThumbnail extends StatelessWidget {
-  const SourceThumbnail({super.key, required this.path, required this.size, this.inherited = false, this.radius = 12});
+  const SourceThumbnail({
+    super.key,
+    required this.path,
+    required this.size,
+    this.inherited = false,
+    this.masked = false,
+    this.radius = 12,
+  });
 
   final String? path;
   final double size;
   final bool inherited;
+
+  /// The image has an inpainting mask; shows a brush badge.
+  final bool masked;
   final double radius;
 
   @override
@@ -109,9 +190,24 @@ class SourceThumbnail extends StatelessWidget {
                 ),
                 child: Icon(Icons.add_photo_alternate_outlined, size: size * 0.45, color: colors.onSurfaceVariant),
               )
-            : Opacity(
-                opacity: inherited ? 0.55 : 1,
-                child: FileThumbnail(path: path, decodeWidth: size),
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  Opacity(
+                    opacity: inherited ? 0.55 : 1,
+                    child: FileThumbnail(path: path, decodeWidth: size),
+                  ),
+                  if (masked)
+                    Align(
+                      alignment: Alignment.bottomRight,
+                      child: Container(
+                        margin: EdgeInsets.all(size >= 48 ? 4 : 1),
+                        padding: EdgeInsets.all(size >= 48 ? 3 : 1.5),
+                        decoration: BoxDecoration(color: colors.tertiary, shape: BoxShape.circle),
+                        child: Icon(Icons.brush, size: size >= 48 ? 14 : 9, color: colors.onTertiary),
+                      ),
+                    ),
+                ],
               ),
       ),
     );
@@ -131,6 +227,9 @@ class SourceImagePanel extends StatelessWidget {
     this.emptyText = 'No source image yet',
     this.enabled = true,
     this.thumbnailSize = 88,
+    this.masked = false,
+    this.onEditMask,
+    this.onRemoveMask,
   });
 
   final String? path;
@@ -138,6 +237,13 @@ class SourceImagePanel extends StatelessWidget {
   final VoidCallback onChoose;
   final VoidCallback? onClear;
   final String clearLabel;
+
+  /// The image has an inpainting mask.
+  final bool masked;
+
+  /// Paints the inpainting mask; null hides the mask buttons.
+  final VoidCallback? onEditMask;
+  final VoidCallback? onRemoveMask;
 
   /// The image shown is not this item's own (a cell showing the project's image).
   final bool inherited;
@@ -154,7 +260,7 @@ class SourceImagePanel extends StatelessWidget {
         InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: enabled ? onChoose : null,
-          child: SourceThumbnail(path: path, size: thumbnailSize, inherited: inherited),
+          child: SourceThumbnail(path: path, size: thumbnailSize, inherited: inherited, masked: masked),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -165,6 +271,13 @@ class SourceImagePanel extends StatelessWidget {
               const SizedBox(height: 2),
               if (path == null)
                 Text(emptyText, style: context.text.bodySmall?.copyWith(color: colors.error))
+              else if (masked)
+                Row(
+                  children: [
+                    Flexible(child: SourceImageInfoText(path: path)),
+                    Text(' · inpainting', style: context.text.bodySmall?.copyWith(color: colors.tertiary)),
+                  ],
+                )
               else
                 SourceImageInfoText(path: path),
               const SizedBox(height: 8),
@@ -177,6 +290,14 @@ class SourceImagePanel extends StatelessWidget {
                     icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
                     label: Text(path == null || inherited ? 'Choose image' : 'Replace'),
                   ),
+                  if (path != null && onEditMask != null)
+                    OutlinedButton.icon(
+                      onPressed: enabled ? onEditMask : null,
+                      icon: const Icon(Icons.brush_outlined, size: 18),
+                      label: Text(masked ? 'Edit mask' : 'Paint mask'),
+                    ),
+                  if (masked && onRemoveMask != null)
+                    TextButton(onPressed: enabled ? onRemoveMask : null, child: const Text('Remove mask')),
                   if (onClear != null) TextButton(onPressed: enabled ? onClear : null, child: Text(clearLabel)),
                 ],
               ),
@@ -213,11 +334,14 @@ class CellSourcePanel extends StatelessWidget {
       onChoose: () => chooseCellSourceImage(context, session, cell),
       onClear: own == null ? null : () => session.setCellSourceImage(cell, null),
       clearLabel: project == null ? 'Remove' : 'Use project image',
+      masked: session.maskImageFor(cell) != null,
+      onEditMask: () => editCellMask(context, session, cell),
+      onRemoveMask: cell.maskImagePath == null ? null : () => session.setCellMask(cell, null),
     );
   }
 }
 
-enum _CellSourceAction { choose, clear }
+enum _CellSourceAction { choose, mask, removeMask, clear }
 
 /// Small source thumbnail for cell cards; opens a menu to change the cell's source image.
 class CellSourceButton extends StatelessWidget {
@@ -231,6 +355,7 @@ class CellSourceButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final own = cell.sourceImagePath;
     final effective = own ?? session.projectSourceImagePath;
+    final masked = session.maskImageFor(cell) != null;
     return PopupMenuButton<_CellSourceAction>(
       tooltip: own != null
           ? 'Source image of this cell'
@@ -243,6 +368,19 @@ class CellSourceButton extends StatelessWidget {
           value: _CellSourceAction.choose,
           child: ListTile(leading: Icon(Icons.add_photo_alternate_outlined), title: Text('Choose source image…')),
         ),
+        if (effective != null)
+          PopupMenuItem(
+            value: _CellSourceAction.mask,
+            child: ListTile(
+              leading: const Icon(Icons.brush_outlined),
+              title: Text(masked ? 'Edit inpainting mask…' : 'Paint inpainting mask…'),
+            ),
+          ),
+        if (cell.maskImagePath != null)
+          const PopupMenuItem(
+            value: _CellSourceAction.removeMask,
+            child: ListTile(leading: Icon(Icons.format_color_reset_outlined), title: Text('Remove mask')),
+          ),
         if (own != null)
           const PopupMenuItem(
             value: _CellSourceAction.clear,
@@ -251,6 +389,8 @@ class CellSourceButton extends StatelessWidget {
       ],
       onSelected: (action) => switch (action) {
         _CellSourceAction.choose => chooseCellSourceImage(context, session, cell),
+        _CellSourceAction.mask => editCellMask(context, session, cell),
+        _CellSourceAction.removeMask => session.setCellMask(cell, null),
         _CellSourceAction.clear => session.setCellSourceImage(cell, null),
       },
       child: Padding(
@@ -267,7 +407,7 @@ class CellSourceButton extends StatelessWidget {
               width: 1.5,
             ),
           ),
-          child: SourceThumbnail(path: effective, size: size, inherited: own == null, radius: 8),
+          child: SourceThumbnail(path: effective, size: size, inherited: own == null, masked: masked, radius: 8),
         ),
       ),
     );

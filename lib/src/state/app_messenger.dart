@@ -22,6 +22,11 @@ class AppMessenger {
   List<AppMessage> get history => List.unmodifiable(_history.reversed);
 
   void show(String text, [MessageSeverity severity = MessageSeverity.info]) {
+    // Work that finishes while the app shuts down has nobody left to tell.
+    if (_controller.isClosed) {
+      return;
+    }
+
     final message = AppMessage(text, severity);
     _history.add(message);
     if (_history.length > historyLimit) {
