@@ -48,6 +48,20 @@ class NotificationBackgroundPlatform implements BackgroundPlatform {
   bool _initialized = false;
   bool _foregroundService = false;
 
+  /// Linux notifications and the sleep inhibitor talk to the D-Bus session bus, which minimal
+  /// sessions (containers, some WSL setups) don't have; connecting there fails asynchronously.
+  static final bool _available = !Platform.isLinux || _linuxSessionBusExists();
+
+  static bool _linuxSessionBusExists() {
+    final address = Platform.environment['DBUS_SESSION_BUS_ADDRESS'];
+    if (address != null && address.trim().isNotEmpty) {
+      return true;
+    }
+
+    final runtime = Platform.environment['XDG_RUNTIME_DIR'];
+    return runtime != null && runtime.isNotEmpty && File('$runtime/bus').existsSync();
+  }
+
   // Unpackaged Windows apps cannot replace or remove a toast.
   @override
   bool get canUpdateStatus => !Platform.isWindows;
@@ -57,7 +71,7 @@ class NotificationBackgroundPlatform implements BackgroundPlatform {
 
   @override
   Future<void> initialize() async {
-    if (_initialized) {
+    if (_initialized || !_available) {
       return;
     }
 
@@ -87,6 +101,10 @@ class NotificationBackgroundPlatform implements BackgroundPlatform {
 
   @override
   Future<void> requestPermission() async {
+    if (!_available) {
+      return;
+    }
+
     await initialize();
     if (Platform.isAndroid) {
       await _plugin
@@ -107,6 +125,10 @@ class NotificationBackgroundPlatform implements BackgroundPlatform {
 
   @override
   Future<void> startKeepAlive(GenerationStatus status) async {
+    if (!_available) {
+      return;
+    }
+
     await initialize();
     if (Platform.isAndroid) {
       await _plugin
@@ -140,6 +162,10 @@ class NotificationBackgroundPlatform implements BackgroundPlatform {
 
   @override
   Future<void> stopKeepAlive() async {
+    if (!_available) {
+      return;
+    }
+
     if (Platform.isAndroid) {
       if (_foregroundService) {
         _foregroundService = false;
@@ -191,6 +217,10 @@ class NotificationBackgroundPlatform implements BackgroundPlatform {
 
   @override
   Future<void> cancelStatus() async {
+    if (!_available) {
+      return;
+    }
+
     await initialize();
     await _plugin.cancel(id: _statusId);
   }
@@ -200,6 +230,10 @@ class NotificationBackgroundPlatform implements BackgroundPlatform {
       _show(_finishedId, summary.title, summary.body, _alertDetails());
 
   Future<void> _show(int id, String title, String body, NotificationDetails details) async {
+    if (!_available) {
+      return;
+    }
+
     await initialize();
     await _plugin.show(id: id, title: title, body: body, notificationDetails: details);
   }
