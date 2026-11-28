@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
@@ -79,7 +80,37 @@ class _FileDropHostState extends State<FileDropHost> {
   Future<void> _drop(DropDoneDetails details) async {
     final zone = _zoneAt(details.globalPosition);
     _controller.update(dragging: false, active: null);
-    final files = DroppedFiles(details.files.map((file) => file.path).where((path) => path.isNotEmpty));
+    // The sandboxed macOS app reads files from outside its container through security-scoped
+    // bookmarks that come with the drop.
+    final bookmarks = Platform.isMacOS
+        ? details.files
+              .map((file) => file.extraAppleBookmark)
+              .whereType<Uint8List>()
+              .where((b) => b.isNotEmpty)
+              .toList()
+        : const <Uint8List>[];
+    for (final bookmark in bookmarks) {
+      await _scoped(() => DesktopDrop.instance.startAccessingSecurityScopedResource(bookmark: bookmark));
+    }
+
+    try {
+      await _handle(zone, DroppedFiles(details.files.map((file) => file.path).where((path) => path.isNotEmpty)));
+    } finally {
+      for (final bookmark in bookmarks) {
+        await _scoped(() => DesktopDrop.instance.stopAccessingSecurityScopedResource(bookmark: bookmark));
+      }
+    }
+  }
+
+  static Future<void> _scoped(Future<bool> Function() call) async {
+    try {
+      await call();
+    } catch (error) {
+      debugPrint('Security-scoped access for a dropped file failed: $error');
+    }
+  }
+
+  Future<void> _handle(_FileDropZoneState? zone, DroppedFiles files) async {
     final app = context.read<AppState>();
     if (files.other.isNotEmpty) {
       app.messenger.warning(
