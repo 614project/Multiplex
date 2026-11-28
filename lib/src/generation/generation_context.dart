@@ -140,6 +140,9 @@ class GenerationJob {
   final int totalImages;
   final int cellCount;
   int completedImages = 0;
+
+  /// Requests of this job that failed (they count as completed too).
+  int failedImages = 0;
   String status = 'Queued';
 
   /// Progress of the image currently being generated (0-1), when the server reports it.

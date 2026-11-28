@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import 'state/app_messenger.dart';
 import 'state/app_state.dart';
+import 'state/background_activity.dart';
 import 'ui/desktop/desktop_shell.dart';
 import 'ui/layout.dart';
 import 'ui/mobile/mobile_shell.dart';
@@ -14,9 +15,17 @@ import 'ui/settings/app_settings_page.dart';
 import 'ui/theme.dart';
 
 class MultiplexApp extends StatefulWidget {
-  const MultiplexApp({super.key, required this.appState, this.initialization});
+  const MultiplexApp({
+    super.key,
+    required this.appState,
+    this.initialization,
+    this.backgroundPlatform = const NoBackgroundPlatform(),
+  });
 
   final AppState appState;
+
+  /// Notifications and keep-alive while generating in the background.
+  final BackgroundPlatform backgroundPlatform;
 
   /// Completes when [AppState.initialize] finished (or failed).
   final Future<void>? initialization;
@@ -28,7 +37,13 @@ class MultiplexApp extends StatefulWidget {
 class _MultiplexAppState extends State<MultiplexApp> {
   final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final StreamSubscription<AppMessage> _messages = widget.appState.messenger.stream.listen(_showMessage);
+  late final BackgroundActivity _background = BackgroundActivity(
+    widget.appState,
+    widget.backgroundPlatform,
+    desktop: PlatformInfo.isDesktop,
+  );
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onStateChange: (state) => _background.setLifecycleState(state),
     onHide: _flush,
     onPause: _flush,
     onDetach: _flush,
@@ -42,6 +57,7 @@ class _MultiplexAppState extends State<MultiplexApp> {
   @override
   void initState() {
     super.initState();
+    _background.start();
     _lifecycle;
     _messages;
     widget.initialization?.catchError((Object error) {
@@ -54,6 +70,7 @@ class _MultiplexAppState extends State<MultiplexApp> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _background.dispose();
     unawaited(_messages.cancel());
     super.dispose();
   }

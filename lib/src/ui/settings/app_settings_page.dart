@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +8,7 @@ import '../../app_info.dart';
 import '../../models/api_platform.dart';
 import '../../models/app_preferences.dart';
 import '../../services/app_log.dart';
+import '../../services/background_platform.dart';
 import '../../state/app_state.dart';
 import '../actions.dart';
 import '../common/number_field.dart';
@@ -201,6 +205,7 @@ class AppSettingsPage extends StatelessWidget {
           ],
         ),
       ),
+      const _BackgroundSection(),
       SectionCard(
         icon: Icons.add_comment_outlined,
         title: 'Global prompt additions',
@@ -435,6 +440,123 @@ class _AutocompleteSection extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Notifications and keep-alive for generation that continues while Multiplex is in the background.
+class _BackgroundSection extends StatelessWidget {
+  const _BackgroundSection();
+
+  static String get _keepAliveDescription {
+    if (Platform.isAndroid) {
+      return 'Runs a foreground service with a progress notification and keeps the CPU and Wi-Fi awake';
+    }
+
+    if (Platform.isIOS) {
+      return 'Asks iOS for extra background time. iOS still pauses apps after a while, so keep Multiplex open '
+          'for long queues';
+    }
+
+    return 'Keeps the computer from going to sleep until the queue is empty';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final prefs = app.preferences;
+    return SectionCard(
+      icon: Icons.notifications_active_outlined,
+      title: 'Background',
+      subtitle: 'What happens when you switch away while images are generating',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Status notifications'),
+            subtitle: Text(
+              PlatformInfo.isDesktop
+                  ? 'Show the progress in a notification while the window is not focused, and tell you when '
+                        'the queue is done'
+                  : 'Show the progress in a notification while Multiplex is in the background, and tell you when '
+                        'the queue is done',
+            ),
+            value: prefs.backgroundNotifications,
+            onChanged: (value) => app.updatePreferences((prefs) => prefs.backgroundNotifications = value),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Keep generating in the background'),
+            subtitle: Text(_keepAliveDescription),
+            value: prefs.keepRunningWhileGenerating,
+            onChanged: (value) => app.updatePreferences((prefs) => prefs.keepRunningWhileGenerating = value),
+          ),
+          if (Platform.isAndroid) const _BatteryOptimizationTile(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Android battery optimization can still stop a foreground service on some devices.
+class _BatteryOptimizationTile extends StatefulWidget {
+  const _BatteryOptimizationTile();
+
+  @override
+  State<_BatteryOptimizationTile> createState() => _BatteryOptimizationTileState();
+}
+
+class _BatteryOptimizationTileState extends State<_BatteryOptimizationTile> {
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(onResume: _refresh);
+  bool? _unrestricted;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    unawaited(
+      NativeBackground.isIgnoringBatteryOptimizations().then((value) {
+        if (mounted) {
+          setState(() => _unrestricted = value);
+        }
+      }, onError: (Object error) => AppLog.write('Background: reading the battery optimization state', error)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unrestricted = _unrestricted;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        unrestricted == true ? Icons.battery_full_outlined : Icons.battery_alert_outlined,
+        color: unrestricted == false ? context.colors.tertiary : null,
+      ),
+      title: const Text('Battery optimization'),
+      subtitle: Text(switch (unrestricted) {
+        true => 'Multiplex is not restricted',
+        false => 'Some devices stop optimized apps in the background. Set Multiplex to unrestricted for long queues.',
+        null => 'Checking…',
+      }),
+      trailing: TextButton(
+        onPressed: () => unawaited(
+          NativeBackground.openBatterySettings().catchError(
+            (Object error) => AppLog.write('Background: opening the battery settings', error),
+          ),
+        ),
+        child: const Text('Open settings'),
+      ),
     );
   }
 }

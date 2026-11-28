@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification small icon: the app glyph (2x2 prompt cells, the last one cut by sparkles) as a
+     white silhouette, as Android requires for status bar icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M4,2h5.2a2,2 0,0 1,2 2v5.2a2,2 0,0 1,-2 2h-5.2a2,2 0,0 1,-2 -2v-5.2a2,2 0,0 1,2 -2z
+            M14.8,2h5.2a2,2 0,0 1,2 2v5.2a2,2 0,0 1,-2 2h-5.2a2,2 0,0 1,-2 -2v-5.2a2,2 0,0 1,2 -2z
+            M4,12.8h5.2a2,2 0,0 1,2 2v5.2a2,2 0,0 1,-2 2h-5.2a2,2 0,0 1,-2 -2v-5.2a2,2 0,0 1,2 -2z
+            M14.8,12.8h5.2a2,2 0,0 1,2 2v5.2a2,2 0,0 1,-2 2h-5.2a2,2 0,0 1,-2 -2v-5.2a2,2 0,0 1,2 -2z
+            M17.4,14.09Q17.4,17.4 20.71,17.4Q17.4,17.4 17.4,20.71Q17.4,17.4 14.09,17.4Q17.4,17.4 17.4,14.09z
+            M19.98,13.56Q19.98,14.82 21.24,14.82Q19.98,14.82 19.98,16.08Q19.98,14.82 18.72,14.82Q19.98,14.82 19.98,13.56z"/>
+</vector>

@@ -27,6 +27,8 @@ class AppPreferences {
     this.promptAutocompleteEnabled = true,
     this.lastProjectId = '',
     this.projectsPaneExpanded = true,
+    this.backgroundNotifications = true,
+    this.keepRunningWhileGenerating = true,
   });
 
   static const defaultSeedColor = 0xFF5B5BD6;
@@ -57,6 +59,13 @@ class AppPreferences {
   bool promptAutocompleteEnabled;
   String lastProjectId;
   bool projectsPaneExpanded;
+
+  /// Show the generation status and a "finished" alert while Multiplex is in the background.
+  bool backgroundNotifications;
+
+  /// Keep generating when Multiplex leaves the foreground: a foreground service and wake lock on
+  /// Android, extra background time on iOS, no system sleep on desktops.
+  bool keepRunningWhileGenerating;
 
   void normalize() {
     globalApiBaseUrl = globalApiBaseUrl.trim();
@@ -92,6 +101,8 @@ class AppPreferences {
     'promptAutocompleteEnabled': promptAutocompleteEnabled,
     'lastProjectId': lastProjectId,
     'projectsPaneExpanded': projectsPaneExpanded,
+    'backgroundNotifications': backgroundNotifications,
+    'keepRunningWhileGenerating': keepRunningWhileGenerating,
   };
 
   factory AppPreferences.fromJson(Object? json) {
@@ -125,6 +136,10 @@ class AppPreferences {
           JsonRead.boolean(map, 'promptAutocompleteEnabled') ?? defaults.promptAutocompleteEnabled,
       lastProjectId: JsonRead.string(map, 'lastProjectId') ?? '',
       projectsPaneExpanded: JsonRead.boolean(map, 'projectsPaneExpanded') ?? defaults.projectsPaneExpanded,
+      backgroundNotifications:
+          JsonRead.boolean(map, 'backgroundNotifications') ?? defaults.backgroundNotifications,
+      keepRunningWhileGenerating:
+          JsonRead.boolean(map, 'keepRunningWhileGenerating') ?? defaults.keepRunningWhileGenerating,
     );
     preferences.normalize();
     return preferences;

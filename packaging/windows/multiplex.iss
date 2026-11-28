@@ -52,7 +52,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Multiplex"; Filename: "{app}\multiplex.exe"
+; The same AppUserModelID as the notifications use (lib/src/services/background_platform.dart), so
+; Windows shows them under the Multiplex name and icon.
+Name: "{autoprograms}\Multiplex"; Filename: "{app}\multiplex.exe"; AppUserModelID: "io.github.project614.multiplex"
 Name: "{autodesktop}\Multiplex"; Filename: "{app}\multiplex.exe"; Tasks: desktopicon
 
 [Run]

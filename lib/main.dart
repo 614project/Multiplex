@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'src/app.dart';
 import 'src/services/app_log.dart';
 import 'src/services/app_paths.dart';
+import 'src/services/background_platform.dart';
 import 'src/state/app_state.dart';
 
 Future<void> main() async {
@@ -29,5 +30,11 @@ Future<void> main() async {
       : (await getApplicationSupportDirectory()).path;
 
   final appState = AppState(paths: AppPaths(root));
-  runApp(MultiplexApp(appState: appState, initialization: appState.initialize()));
+  runApp(
+    MultiplexApp(
+      appState: appState,
+      initialization: appState.initialize(),
+      backgroundPlatform: NotificationBackgroundPlatform(),
+    ),
+  );
 }

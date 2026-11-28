@@ -1233,7 +1233,15 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
   }
 
   @override
-  void report(String message, MessageSeverity severity) => env.messenger.show(message, severity);
+  void report(String message, MessageSeverity severity) {
+    final job = generation.current;
+    if (severity == MessageSeverity.error && job != null) {
+      job.failedImages++;
+      generation.changed();
+    }
+
+    env.messenger.show(message, severity);
+  }
 
   @override
   Future<void> saveImage(CellSnapshot cell, Uint8List bytes) async {
