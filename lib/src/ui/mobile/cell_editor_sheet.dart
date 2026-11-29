@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../generation/generation_runner.dart';
 import '../../state/cell_model.dart';
 import '../../state/project_session.dart';
 import '../actions.dart';
 import '../cell_detail/cell_detail_page.dart';
 import '../common/cell_image.dart';
-import '../common/number_field.dart';
 import '../common/prompt_field.dart';
+import '../common/prompt_preview.dart';
 import '../common/source_image.dart';
 import '../dialogs/cell_dialogs.dart';
 import '../theme.dart';
@@ -64,7 +63,6 @@ class _CellEditorState extends State<_CellEditor> {
           return const SizedBox(height: 120, child: Center(child: Text('This cell was removed.')));
         }
 
-        final request = GenerationRunner.buildRequest(session.createContext([cell.snapshot()], 1), cell.snapshot());
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.92),
           child: SingleChildScrollView(
@@ -153,26 +151,7 @@ class _CellEditorState extends State<_CellEditor> {
                   icon: Icons.visibility_outlined,
                   title: 'Prompt preview',
                   subtitle: 'Exactly what is sent to ${session.settings.platform.label}',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Positive', style: context.text.labelLarge),
-                      const SizedBox(height: 4),
-                      SelectableText(request.prompt.isEmpty ? '—' : request.prompt, style: context.text.bodySmall),
-                      const SizedBox(height: 12),
-                      Text('Negative', style: context.text.labelLarge),
-                      const SizedBox(height: 4),
-                      SelectableText(request.negativePrompt ?? '—', style: context.text.bodySmall),
-                      const SizedBox(height: 12),
-                      Text(
-                        '${session.isImg2Img ? 'img2img · denoise ${NumberField.format(request.denoisingStrength, 2)} · '
-                                  '${request.resizeMode} · ' : ''}'
-                        '${request.steps} steps · CFG ${request.cfgScale} · ${_sizeText(session, cell, request.width, request.height)} · '
-                        '${request.samplerName ?? ''} ${request.scheduler ?? ''}',
-                        style: context.text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
+                  child: PromptPreview(session: session, cell: cell),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -218,16 +197,6 @@ class _CellEditorState extends State<_CellEditor> {
       },
     );
   }
-}
-
-/// The preview request has no source image, so a size taken from the source is described instead.
-String _sizeText(ProjectSession session, CellModel cell, int width, int height) {
-  final sourceSized = session.isImg2Img && session.settings.useSourceImageSize;
-  if (!sourceSized || (cell.overrideWidth != null && cell.overrideHeight != null)) {
-    return '$width×$height';
-  }
-
-  return cell.overrideWidth == null && cell.overrideHeight == null ? 'source size' : 'source size with overrides';
 }
 
 class _ExpansionCard extends StatelessWidget {

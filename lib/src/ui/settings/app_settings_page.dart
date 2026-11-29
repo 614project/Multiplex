@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_info.dart';
+import '../../core/option_lists.dart';
 import '../../models/api_platform.dart';
 import '../../models/app_preferences.dart';
 import '../../services/app_log.dart';
 import '../../services/background_platform.dart';
 import '../../state/app_state.dart';
 import '../actions.dart';
+import '../backup_actions.dart';
 import '../common/number_field.dart';
 import '../common/prompt_field.dart';
 import '../common/section_card.dart';
@@ -206,6 +208,7 @@ class AppSettingsPage extends StatelessWidget {
           ],
         ),
       ),
+      const _ProjectDefaultsSection(),
       const _BackgroundSection(),
       SectionCard(
         icon: Icons.add_comment_outlined,
@@ -261,6 +264,41 @@ class AppSettingsPage extends StatelessWidget {
                   label: const Text('Open data folder'),
                 ),
             ],
+          ],
+        ),
+      ),
+      SectionCard(
+        icon: Icons.settings_backup_restore,
+        title: 'Backup',
+        subtitle: 'Every project with its images, plus these settings, in one file',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: app.isBusy ? null : () => BackupActions.backUp(context),
+                  icon: const Icon(Icons.backup_outlined),
+                  label: const Text('Back up all data'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: app.isBusy ? null : () => BackupActions.restore(context),
+                  icon: const Icon(Icons.restore),
+                  label: const Text('Restore from backup'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              PlatformInfo.isMobile
+                  ? 'The backup is a .zip file; save it to Files or a cloud drive from the share sheet. Restoring '
+                        'can replace everything or add the projects next to the current ones.'
+                  : 'The backup is a .zip file saved in a folder you choose. Restoring can replace everything or '
+                        'add the projects next to the current ones.',
+              style: context.text.bodySmall?.copyWith(color: context.colors.onSurfaceVariant),
+            ),
           ],
         ),
       ),
@@ -568,6 +606,154 @@ class _BatteryOptimizationTileState extends State<_BatteryOptimizationTile> {
           ),
         ),
         child: const Text('Open settings'),
+      ),
+    );
+  }
+}
+
+/// Settings new projects start with.
+class _ProjectDefaultsSection extends StatelessWidget {
+  const _ProjectDefaultsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final prefs = app.preferences;
+    final compact = WindowClass.of(context).usesMobileLayout;
+    void update(void Function(AppPreferences prefs) change) => app.updatePreferences(change);
+
+    // WebUI names work on both platforms: ComfyUI requests translate them.
+    final selected = app.selected;
+    final serverSamplers = selected != null && selected.settings.platform.isWebUi
+        ? selected.samplerOptions
+        : <String>[];
+    final serverSchedulers = selected != null && selected.settings.platform.isWebUi
+        ? selected.schedulerOptions
+        : <String>[];
+    final samplers = OptionLists.createOptionList(
+      [...serverSamplers, ...OptionLists.webUiSamplers],
+      prefs.defaultSamplerName,
+      OptionLists.defaultSampler(ApiPlatform.webUi),
+    );
+    final schedulers = OptionLists.createOptionList(
+      [...serverSchedulers, ...OptionLists.webUiSchedulers],
+      prefs.defaultScheduler,
+      OptionLists.defaultScheduler(ApiPlatform.webUi),
+    );
+
+    Widget pair(Widget first, Widget second) => compact
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, const SizedBox(height: 12), second])
+        : Row(
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: 12),
+              Expanded(child: second),
+            ],
+          );
+
+    return SectionCard(
+      icon: Icons.tune,
+      title: 'Project defaults',
+      subtitle: 'New projects start with these settings',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: NumberField(
+                  label: 'Width',
+                  value: prefs.defaultWidth,
+                  min: 64,
+                  max: 4096,
+                  step: 64,
+                  onChanged: (value) => update((prefs) => prefs.defaultWidth = (value ?? 512).toInt()),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Swap width and height',
+                onPressed: () => update((prefs) {
+                  final width = prefs.defaultWidth;
+                  prefs
+                    ..defaultWidth = prefs.defaultHeight
+                    ..defaultHeight = width;
+                }),
+                icon: const Icon(Icons.swap_horiz),
+              ),
+              Expanded(
+                child: NumberField(
+                  label: 'Height',
+                  value: prefs.defaultHeight,
+                  min: 64,
+                  max: 4096,
+                  step: 64,
+                  onChanged: (value) => update((prefs) => prefs.defaultHeight = (value ?? 512).toInt()),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          pair(
+            NumberField(
+              label: 'Steps',
+              value: prefs.defaultSteps,
+              min: 1,
+              max: 150,
+              onChanged: (value) => update((prefs) => prefs.defaultSteps = (value ?? 20).toInt()),
+            ),
+            NumberField(
+              label: 'CFG scale',
+              value: prefs.defaultCfgScale,
+              min: 1,
+              max: 30,
+              step: 0.5,
+              decimals: 2,
+              onChanged: (value) => update((prefs) => prefs.defaultCfgScale = (value ?? 7).toDouble()),
+            ),
+          ),
+          const SizedBox(height: 12),
+          pair(
+            OptionDropdown(
+              label: 'Sampler',
+              value: prefs.defaultSamplerName,
+              options: samplers,
+              onSelected: (value) => update((prefs) => prefs.defaultSamplerName = value),
+            ),
+            OptionDropdown(
+              label: 'Scheduler',
+              value: prefs.defaultScheduler,
+              options: schedulers,
+              onSelected: (value) => update((prefs) => prefs.defaultScheduler = value),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Existing projects keep their own settings.',
+                  style: context.text.bodySmall?.copyWith(color: context.colors.onSurfaceVariant),
+                ),
+              ),
+              if (selected != null)
+                TextButton(
+                  onPressed: () {
+                    selected.edit((settings) {
+                      settings
+                        ..width = prefs.defaultWidth
+                        ..height = prefs.defaultHeight
+                        ..steps = prefs.defaultSteps
+                        ..cfgScale = prefs.defaultCfgScale
+                        ..samplerName = prefs.defaultSamplerName
+                        ..scheduler = prefs.defaultScheduler;
+                    });
+                    app.messenger.success('Applied the project defaults to ${selected.name}.');
+                  },
+                  child: Text('Apply to ${selected.name}', overflow: TextOverflow.ellipsis),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

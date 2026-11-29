@@ -32,6 +32,12 @@ class AppPreferences {
     this.checkForUpdates = true,
     this.lastUpdateCheck,
     this.skippedUpdateVersion = '',
+    this.defaultWidth = 512,
+    this.defaultHeight = 512,
+    this.defaultSteps = 20,
+    this.defaultCfgScale = 7.0,
+    this.defaultSamplerName = 'Euler a',
+    this.defaultScheduler = 'Automatic',
   });
 
   static const defaultSeedColor = 0xFF5B5BD6;
@@ -77,6 +83,14 @@ class AppPreferences {
   /// A release the user chose to skip; it isn't offered again at startup.
   String skippedUpdateVersion;
 
+  // Project defaults: the settings a new project starts with.
+  int defaultWidth;
+  int defaultHeight;
+  int defaultSteps;
+  double defaultCfgScale;
+  String defaultSamplerName;
+  String defaultScheduler;
+
   void normalize() {
     globalApiBaseUrl = globalApiBaseUrl.trim();
     defaultTimeoutSeconds = defaultTimeoutSeconds <= 0 ? defaultTimeout : defaultTimeoutSeconds;
@@ -89,6 +103,12 @@ class AppPreferences {
     gridCellWidth = gridCellWidth.clamp(minGridCellWidth, maxGridCellWidth);
     cellDetailGalleryWidth = cellDetailGalleryWidth.clamp(minGalleryWidth, maxGalleryWidth);
     mobileCellColumns = mobileCellColumns.clamp(1, 3);
+    defaultWidth = defaultWidth.clamp(64, 4096);
+    defaultHeight = defaultHeight.clamp(64, 4096);
+    defaultSteps = defaultSteps.clamp(1, 150);
+    defaultCfgScale = defaultCfgScale.isNaN || defaultCfgScale.isInfinite ? 7.0 : defaultCfgScale.clamp(1.0, 30.0);
+    defaultSamplerName = defaultSamplerName.trim().isEmpty ? 'Euler a' : defaultSamplerName.trim();
+    defaultScheduler = defaultScheduler.trim().isEmpty ? 'Automatic' : defaultScheduler.trim();
   }
 
   Map<String, Object?> toJson() => {
@@ -116,6 +136,12 @@ class AppPreferences {
     'checkForUpdates': checkForUpdates,
     'lastUpdateCheck': lastUpdateCheck?.toUtc().toIso8601String(),
     'skippedUpdateVersion': skippedUpdateVersion,
+    'defaultWidth': defaultWidth,
+    'defaultHeight': defaultHeight,
+    'defaultSteps': defaultSteps,
+    'defaultCfgScale': defaultCfgScale,
+    'defaultSamplerName': defaultSamplerName,
+    'defaultScheduler': defaultScheduler,
   };
 
   factory AppPreferences.fromJson(Object? json) {
@@ -155,6 +181,12 @@ class AppPreferences {
       checkForUpdates: JsonRead.boolean(map, 'checkForUpdates') ?? defaults.checkForUpdates,
       lastUpdateCheck: JsonRead.dateTime(map, 'lastUpdateCheck'),
       skippedUpdateVersion: JsonRead.string(map, 'skippedUpdateVersion') ?? '',
+      defaultWidth: JsonRead.integer(map, 'defaultWidth') ?? defaults.defaultWidth,
+      defaultHeight: JsonRead.integer(map, 'defaultHeight') ?? defaults.defaultHeight,
+      defaultSteps: JsonRead.integer(map, 'defaultSteps') ?? defaults.defaultSteps,
+      defaultCfgScale: JsonRead.number(map, 'defaultCfgScale')?.toDouble() ?? defaults.defaultCfgScale,
+      defaultSamplerName: JsonRead.string(map, 'defaultSamplerName') ?? defaults.defaultSamplerName,
+      defaultScheduler: JsonRead.string(map, 'defaultScheduler') ?? defaults.defaultScheduler,
     );
     preferences.normalize();
     return preferences;

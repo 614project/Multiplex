@@ -47,6 +47,9 @@ asks once as well (**System Settings → Privacy & Security → Open Anyway**).
 - **Generation keeps going in the background**, with a progress notification and a "finished" alert. See
   [Generating in the background](#generating-in-the-background).
 - **In-app updates**: new releases are offered at startup and installed from the app. See [Updates](#updates).
+- **Backup and restore** of all data (settings, every project with its images, source images and masks) in one
+  `.zip`. See [Backup and restore](#backup-and-restore).
+- **Project defaults**: the size, steps, CFG scale, sampler and scheduler new projects start with.
 - WebUI generation modes: `Standard`, `Polling (Proxy Safe)` and `Agent Scheduler`. ComfyUI uses built-in
   txt2img and img2img workflows, so no workflow JSON is needed.
 - Live previews and progress in the header, the project list and the mobile dock.
@@ -97,7 +100,9 @@ The phone layout is built for one hand. It doesn't shrink the desktop screens:
 - **Setup** holds the project settings as collapsible cards. Each card shows a one-line summary, so you
   don't have to expand everything to check a value.
 - The **cell editor** is a bottom sheet. It includes tag suggestion chips and a preview of the exact prompt
-  and parameters that will be sent.
+  and parameters that will be sent, with where each part comes from (the global addition from Settings or the
+  project's override of it, the project prompt and the cell prompt). The desktop cell dialog has the same
+  preview.
 - The **image viewer** is full screen: swipe between images, pinch to zoom, and use the thumbnail strip.
   Its action bar has Details, Save to gallery, Share, Generate again and Delete. A selection mode supports
   multi-select, Versus, save and share.
@@ -177,6 +182,28 @@ Multiplex:
 
 Dropping a source image turns image to image on. While you drag, the target under the pointer is outlined and
 a bar at the bottom says what a drop will do.
+
+## Backup and restore
+
+**Settings → Backup → Back up all data** writes one `.zip` with the app settings, every project (settings,
+cells, generated images, source images and masks) and your custom autocomplete tags. On desktops you choose
+the folder; on phones the share sheet saves it to Files, a cloud drive or another app.
+
+**Restore from backup** shows what the backup holds and offers two ways to restore it:
+
+- **Add the projects**: the backup's projects are added next to the current ones, and the settings stay as they
+  are. A project that is already here is added as a copy named "… (restored)".
+- **Replace everything**: the current projects and settings are deleted and replaced by the backup's. Multiplex
+  asks once more before doing this.
+
+Restoring waits until no project is generating. A backup is also the way to move everything to another computer
+or phone.
+
+## Project defaults
+
+**Settings → Project defaults** sets the width, height, steps, CFG scale, sampler and scheduler that new projects
+start with. Existing projects keep their own values; **Apply to …** copies the defaults into the selected
+project.
 
 ## Updates
 

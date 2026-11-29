@@ -5,6 +5,7 @@ import '../../state/cell_model.dart';
 import '../../state/project_session.dart';
 import '../common/number_field.dart';
 import '../common/prompt_field.dart';
+import '../common/prompt_preview.dart';
 import '../common/source_image.dart';
 import '../theme.dart';
 
@@ -156,6 +157,15 @@ Future<void> showCellOverridesDialog(BuildContext context, ProjectSession sessio
               ),
               const SizedBox(height: 16),
               CellOverridesForm(session: session, cell: cell),
+              const SizedBox(height: 8),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                leading: const Icon(Icons.visibility_outlined),
+                title: const Text('Prompt preview'),
+                subtitle: Text('Exactly what is sent to ${session.settings.platform.label}'),
+                children: [PromptPreview(session: session, cell: cell)],
+              ),
             ],
           ),
         ),
