@@ -139,6 +139,12 @@ class _BoardHeader extends StatelessWidget {
               if (selected.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
+                  onPressed: () => session.copyCells(selected),
+                  icon: const Icon(Icons.copy_all_outlined),
+                  label: Text('Duplicate ${selected.length}'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
                   onPressed: () => ProjectActions.removeCells(context, session, selected),
                   icon: const Icon(Icons.delete_outline),
                   label: Text('Remove ${selected.length}'),

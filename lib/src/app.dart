@@ -15,6 +15,7 @@ import 'ui/layout.dart';
 import 'ui/mobile/mobile_shell.dart';
 import 'ui/settings/app_settings_page.dart';
 import 'ui/settings/update_dialog.dart';
+import 'ui/system_ui.dart';
 import 'ui/theme.dart';
 
 class MultiplexApp extends StatefulWidget {
@@ -52,6 +53,8 @@ class _MultiplexAppState extends State<MultiplexApp> {
   );
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
     onStateChange: (state) => _background.setLifecycleState(state),
+    // Android shows the status bar again after switching apps.
+    onResume: () => unawaited(SystemUi.apply(widget.appState.preferences.fullScreen)),
     onHide: _flush,
     onPause: _flush,
     onDetach: _flush,
@@ -66,6 +69,8 @@ class _MultiplexAppState extends State<MultiplexApp> {
   void initState() {
     super.initState();
     _background.start();
+    widget.appState.addListener(_applySystemUi);
+    widget.initialization?.then((_) => _applySystemUi(), onError: (_) {});
     _lifecycle;
     _messages;
     widget.initialization?.catchError((Object error) {
@@ -126,11 +131,23 @@ class _MultiplexAppState extends State<MultiplexApp> {
   void dispose() {
     _lifecycle.dispose();
     _background.dispose();
+    widget.appState.removeListener(_applySystemUi);
     unawaited(_messages.cancel());
     super.dispose();
   }
 
   void _flush() => unawaited(widget.appState.flush());
+
+  bool? _fullScreen;
+
+  /// Follows the full screen setting.
+  void _applySystemUi() {
+    final fullScreen = widget.appState.preferences.fullScreen;
+    if (fullScreen != _fullScreen) {
+      _fullScreen = fullScreen;
+      unawaited(SystemUi.apply(fullScreen));
+    }
+  }
 
   void _showMessage(AppMessage message) {
     final messenger = _messengerKey.currentState;

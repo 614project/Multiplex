@@ -648,7 +648,44 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
   }
 
   CellModel copyCell(CellModel source) {
-    final cell = CellModel(
+    final cell = _copyOf(source);
+    final index = _cells.indexOf(source);
+    _attach(cell, index: index < 0 ? null : index + 1);
+    _cellsChanged();
+    return cell;
+  }
+
+  /// Duplicates [sources] in their board order, right after the last of them, and selects the
+  /// copies instead of the originals. Returns the copies.
+  List<CellModel> copyCells(Iterable<CellModel> sources) {
+    final wanted = sources.toSet();
+    final ordered = _cells.where(wanted.contains).toList();
+    if (ordered.isEmpty) {
+      return const [];
+    }
+
+    var index = _cells.indexOf(ordered.last) + 1;
+    final copies = <CellModel>[];
+    for (final source in ordered) {
+      final copy = _copyOf(source);
+      _attach(copy, index: index++);
+      copies.add(copy);
+    }
+
+    for (final source in ordered) {
+      source.isSelected = false;
+    }
+
+    for (final copy in copies) {
+      copy.isSelected = true;
+    }
+
+    _cellsChanged();
+    return copies;
+  }
+
+  CellModel _copyOf(CellModel source) {
+    return CellModel(
       id: newId(),
       order: _cells.length,
       name: '${source.displayName} Copy',
@@ -662,10 +699,6 @@ class ProjectSession extends ChangeNotifier implements GenerationHost {
       maskImagePath: source.maskImagePath,
       overrideDenoisingStrength: source.overrideDenoisingStrength,
     );
-    final index = _cells.indexOf(source);
-    _attach(cell, index: index < 0 ? null : index + 1);
-    _cellsChanged();
-    return cell;
   }
 
   void removeCells(Iterable<CellModel> cells) {

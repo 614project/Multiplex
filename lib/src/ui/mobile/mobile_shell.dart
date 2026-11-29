@@ -253,6 +253,11 @@ class _MobileShellState extends State<MobileShell> {
           icon: const Icon(Icons.select_all),
         ),
         IconButton(
+          tooltip: 'Duplicate selected cells',
+          onPressed: () => session.copyCells(selected),
+          icon: const Icon(Icons.copy_all_outlined),
+        ),
+        IconButton(
           tooltip: 'Remove selected cells',
           onPressed: () => ProjectActions.removeCells(context, session, selected),
           icon: const Icon(Icons.delete_outline),

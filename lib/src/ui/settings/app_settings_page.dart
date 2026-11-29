@@ -91,6 +91,17 @@ class AppSettingsPage extends StatelessWidget {
                 ],
               ),
             ),
+            if (PlatformInfo.isMobile)
+              SwitchListTile(
+                contentPadding: const EdgeInsets.only(top: 12),
+                title: const Text('Full screen'),
+                subtitle: const Text(
+                  'Hides the status bar so the app uses its space. Swipe down from the top edge to see it for a '
+                  'moment.',
+                ),
+                value: prefs.fullScreen,
+                onChanged: (value) => update((prefs) => prefs.fullScreen = value),
+              ),
             const SizedBox(height: 20),
             Text('Cells', style: context.text.titleSmall),
             const SizedBox(height: 4),

@@ -31,6 +31,8 @@ asks once as well (**System Settings → Privacy & Security → Open Anyway**).
 
 - Multiple projects, each with its own server, platform, prompts, sampling, checkpoint, LoRAs and Hires.fix.
 - Prompt cells with per-cell overrides for steps, CFG, size, seed and negative prompt, and drag-to-reorder.
+  Selected cells can be duplicated together (**Duplicate N** on desktop, the copy button in the phone
+  selection bar).
 - Round-robin repeat: every selected cell is generated once per round until the repeat count is used up.
 - A FIFO job queue. Generate and Regenerate keep adding jobs while one is running, and waiting jobs can be
   reordered or removed.
@@ -109,6 +111,8 @@ The phone layout is built for one hand. It doesn't shrink the desktop screens:
   Its action bar has Details, Save to gallery, Share, Generate again and Delete. A selection mode supports
   multi-select, Versus, save and share.
 - Switch, create and import projects from the title in the app bar.
+- **Settings → Appearance → Full screen** hides the status bar so the app uses the whole screen. Swipe down
+  from the top edge to see the status bar for a moment.
 
 ![Phone layout](docs/screenshots/mobile.png)
 

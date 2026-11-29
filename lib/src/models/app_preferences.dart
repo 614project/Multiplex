@@ -40,6 +40,7 @@ class AppPreferences {
     this.defaultScheduler = 'Automatic',
     this.autoCellSize = false,
     this.cellColumns = 3,
+    this.fullScreen = false,
   });
 
   static const defaultSeedColor = 0xFF5B5BD6;
@@ -100,6 +101,9 @@ class AppPreferences {
 
   static const maxCellColumns = 8;
 
+  /// Phones: hide the status bar and let the app use its space.
+  bool fullScreen;
+
   void normalize() {
     globalApiBaseUrl = globalApiBaseUrl.trim();
     defaultTimeoutSeconds = defaultTimeoutSeconds <= 0 ? defaultTimeout : defaultTimeoutSeconds;
@@ -154,6 +158,7 @@ class AppPreferences {
     'defaultScheduler': defaultScheduler,
     'autoCellSize': autoCellSize,
     'cellColumns': cellColumns,
+    'fullScreen': fullScreen,
   };
 
   factory AppPreferences.fromJson(Object? json) {
@@ -201,6 +206,7 @@ class AppPreferences {
       defaultScheduler: JsonRead.string(map, 'defaultScheduler') ?? defaults.defaultScheduler,
       autoCellSize: JsonRead.boolean(map, 'autoCellSize') ?? defaults.autoCellSize,
       cellColumns: JsonRead.integer(map, 'cellColumns') ?? defaults.cellColumns,
+      fullScreen: JsonRead.boolean(map, 'fullScreen') ?? defaults.fullScreen,
     );
     preferences.normalize();
     return preferences;
