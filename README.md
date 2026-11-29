@@ -76,7 +76,9 @@ phone layout and a tablet in landscape gets the desktop one.
 
 - A collapsible project pane with live progress for every project.
 - The workspace has **Cells**, **Settings** and **Queue** tabs. Cells can be shown as a list or as large
-  icons.
+  icons. With **Settings → Appearance → Auto size** on, large icons fill the window width in the chosen number
+  of columns (also adjustable next to the layout switch), and each cell is as tall as its image's aspect
+  ratio needs.
 - **Stop**, **Generate**, the repeat stepper and the project menu sit together in the header. The stepper
   and menu don't move when a job starts.
 - In the cell detail page, click to select an image, Ctrl/⌘-click to add one, and Shift-click to select a
@@ -170,7 +172,7 @@ in the image details.
 
 ## Drag and drop
 
-On Windows, macOS, Linux and Android you can drag files from your file manager (or another app) onto
+On Windows, macOS and Linux you can drag files from your file manager (or another app) onto
 Multiplex:
 
 | Drop | On | Result |

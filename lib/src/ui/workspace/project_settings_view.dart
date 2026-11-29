@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -410,12 +412,14 @@ class _SamplingSection extends StatelessWidget {
           ]),
           const SizedBox(height: 14),
           if (compact) ...[
+            // Sliders cover the usual ranges so each step stays easy to hit; a larger value set
+            // elsewhere (desktop, imports) widens the slider instead of being cut off.
             LabeledSlider(
               label: 'Steps',
               value: settings.steps.toDouble(),
               min: 1,
-              max: 150,
-              divisions: 149,
+              max: math.max(sliderMaxSteps, settings.steps).toDouble(),
+              divisions: math.max(sliderMaxSteps, settings.steps) - 1,
               format: (value) => value.round().toString(),
               onChanged: (value) => session.edit((settings) => settings.steps = value.round()),
             ),
@@ -423,8 +427,8 @@ class _SamplingSection extends StatelessWidget {
               label: 'CFG scale',
               value: settings.cfgScale,
               min: 1,
-              max: 20,
-              divisions: 38,
+              max: math.max(sliderMaxCfgScale, (settings.cfgScale * 2).ceil() / 2),
+              divisions: ((math.max(sliderMaxCfgScale, (settings.cfgScale * 2).ceil() / 2) - 1) * 2).round(),
               format: (value) => NumberField.format(value, 1),
               onChanged: (value) => session.edit((settings) => settings.cfgScale = (value * 2).round() / 2),
             ),
@@ -1081,6 +1085,10 @@ Widget _responsiveRow(bool compact, List<Widget> children) {
 }
 
 /// A searchable dropdown over a server-provided option list.
+/// Upper ends of the steps and CFG scale sliders on phones.
+const sliderMaxSteps = 40;
+const sliderMaxCfgScale = 15.0;
+
 class OptionDropdown extends StatelessWidget {
   const OptionDropdown({
     super.key,

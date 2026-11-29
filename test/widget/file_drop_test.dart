@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -78,6 +79,25 @@ void main() {
     await send(tester, 'exited', null);
     await tester.pumpAndSettle();
     expect(find.text('Use as the source image of Cell 2'), findsNothing);
+  });
+
+  testWidgets('the drop hint goes away when a drag ends without telling us', (tester) async {
+    await pumpApp(tester);
+    final target = tester.getCenter(find.text('Cell 2'));
+    double hintOpacity() => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(of: find.byIcon(Icons.file_download_outlined), matching: find.byType(AnimatedOpacity)).first,
+        )
+        .opacity;
+
+    await send(tester, 'entered', [target.dx, target.dy]);
+    await tester.pump();
+    expect(hintOpacity(), 1);
+
+    // No exit or drop arrives (a cancelled drag); the hint must not stay on screen.
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(hintOpacity(), 0);
   });
 
   testWidgets('an image dropped on a cell becomes its source image', (tester) async {

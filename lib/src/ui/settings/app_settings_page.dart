@@ -94,24 +94,46 @@ class AppSettingsPage extends StatelessWidget {
             const SizedBox(height: 20),
             Text('Cells', style: context.text.titleSmall),
             const SizedBox(height: 4),
-            LabeledSlider(
-              label: 'List height',
-              value: prefs.listCellHeight.toDouble(),
-              min: AppPreferences.minListCellHeight.toDouble(),
-              max: AppPreferences.maxListCellHeight.toDouble(),
-              divisions: 26,
-              format: (value) => value.round().toString(),
-              onChanged: (value) => update((prefs) => prefs.listCellHeight = value.round()),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Auto size'),
+              subtitle: const Text(
+                'Large icons fill the window width in the chosen number of columns, and every cell is as tall as '
+                'its image needs',
+              ),
+              value: prefs.autoCellSize,
+              onChanged: (value) => update((prefs) => prefs.autoCellSize = value),
             ),
-            LabeledSlider(
-              label: 'Icon width',
-              value: prefs.gridCellWidth.toDouble(),
-              min: AppPreferences.minGridCellWidth.toDouble(),
-              max: AppPreferences.maxGridCellWidth.toDouble(),
-              divisions: 36,
-              format: (value) => value.round().toString(),
-              onChanged: (value) => update((prefs) => prefs.gridCellWidth = value.round()),
-            ),
+            if (prefs.autoCellSize)
+              LabeledSlider(
+                label: 'Columns',
+                value: prefs.cellColumns.toDouble(),
+                min: 1,
+                max: AppPreferences.maxCellColumns.toDouble(),
+                divisions: AppPreferences.maxCellColumns - 1,
+                format: (value) => value.round().toString(),
+                onChanged: (value) => update((prefs) => prefs.cellColumns = value.round()),
+              ),
+            if (!prefs.autoCellSize) ...[
+              LabeledSlider(
+                label: 'List height',
+                value: prefs.listCellHeight.toDouble(),
+                min: AppPreferences.minListCellHeight.toDouble(),
+                max: AppPreferences.maxListCellHeight.toDouble(),
+                divisions: 26,
+                format: (value) => value.round().toString(),
+                onChanged: (value) => update((prefs) => prefs.listCellHeight = value.round()),
+              ),
+              LabeledSlider(
+                label: 'Icon width',
+                value: prefs.gridCellWidth.toDouble(),
+                min: AppPreferences.minGridCellWidth.toDouble(),
+                max: AppPreferences.maxGridCellWidth.toDouble(),
+                divisions: 36,
+                format: (value) => value.round().toString(),
+                onChanged: (value) => update((prefs) => prefs.gridCellWidth = value.round()),
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [

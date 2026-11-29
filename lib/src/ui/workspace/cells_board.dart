@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/app_preferences.dart';
+import '../../services/source_images.dart';
 import '../../state/app_state.dart';
 import '../../state/cell_model.dart';
 import '../../state/project_session.dart';
@@ -59,25 +60,40 @@ class CellsBoard extends StatelessWidget {
                           cell: cells[index],
                           index: index,
                           minHeight: prefs.listCellHeight.toDouble(),
+                          fitImage: prefs.autoCellSize,
                         ),
                       ),
                     )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                      child: Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          for (var index = 0; index < cells.length; index++)
-                            GridCellCard(
-                              key: ValueKey(cells[index].id),
-                              session: session,
-                              cell: cells[index],
-                              index: index,
-                              width: prefs.gridCellWidth.toDouble(),
-                            ),
-                        ],
-                      ),
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        const padding = 20.0;
+                        const spacing = 12.0;
+                        final columns = prefs.cellColumns;
+                        // Auto: the columns share the width; a scrollbar's room is left out.
+                        final width = prefs.autoCellSize
+                            ? ((constraints.maxWidth - padding * 2 - spacing * (columns - 1) - 1) / columns)
+                                  .floorToDouble()
+                                  .clamp(120.0, 4000.0)
+                            : prefs.gridCellWidth.toDouble();
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(padding, 4, padding, 24),
+                          child: Wrap(
+                            spacing: spacing,
+                            runSpacing: spacing,
+                            children: [
+                              for (var index = 0; index < cells.length; index++)
+                                GridCellCard(
+                                  key: ValueKey(cells[index].id),
+                                  session: session,
+                                  cell: cells[index],
+                                  index: index,
+                                  width: width,
+                                  fitImage: prefs.autoCellSize,
+                                ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
             ),
           ],
@@ -130,13 +146,39 @@ class _BoardHeader extends StatelessWidget {
               ],
             ],
           ),
-          SegmentedButton<CellLayout>(
-            segments: const [
-              ButtonSegment(value: CellLayout.list, icon: Icon(Icons.view_agenda_outlined), label: Text('List')),
-              ButtonSegment(value: CellLayout.grid, icon: Icon(Icons.grid_view), label: Text('Large icons')),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (layout == CellLayout.grid && app.preferences.autoCellSize) ...[
+                IconButton(
+                  tooltip: 'Fewer columns',
+                  onPressed: app.preferences.cellColumns > 1
+                      ? () => app.updatePreferences((prefs) => prefs.cellColumns--)
+                      : null,
+                  icon: const Icon(Icons.remove),
+                ),
+                Text(
+                  '${app.preferences.cellColumns} column${app.preferences.cellColumns == 1 ? '' : 's'}',
+                  style: context.text.labelLarge,
+                ),
+                IconButton(
+                  tooltip: 'More columns',
+                  onPressed: app.preferences.cellColumns < AppPreferences.maxCellColumns
+                      ? () => app.updatePreferences((prefs) => prefs.cellColumns++)
+                      : null,
+                  icon: const Icon(Icons.add),
+                ),
+                const SizedBox(width: 8),
+              ],
+              SegmentedButton<CellLayout>(
+                segments: const [
+                  ButtonSegment(value: CellLayout.list, icon: Icon(Icons.view_agenda_outlined), label: Text('List')),
+                  ButtonSegment(value: CellLayout.grid, icon: Icon(Icons.grid_view), label: Text('Large icons')),
+                ],
+                selected: {layout},
+                onSelectionChanged: (selection) => app.updatePreferences((prefs) => prefs.cellLayout = selection.first),
+              ),
             ],
-            selected: {layout},
-            onSelectionChanged: (selection) => app.updatePreferences((prefs) => prefs.cellLayout = selection.first),
           ),
         ],
       ),
@@ -327,12 +369,18 @@ class ListCellCard extends StatelessWidget {
     required this.cell,
     required this.index,
     required this.minHeight,
+    this.fitImage = false,
   });
 
   final ProjectSession session;
   final CellModel cell;
   final int index;
   final double minHeight;
+
+  /// The card is as tall as the image needs at the preview width, instead of [minHeight].
+  final bool fitImage;
+
+  static const previewWidth = 220.0;
 
   @override
   Widget build(BuildContext context) {
@@ -343,46 +391,54 @@ class ListCellCard extends StatelessWidget {
         cell: cell,
         child: _SelectableCard(
           selected: cell.isSelected,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: minHeight),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: 220,
-                      child: CellPreview(session: session, cell: cell, decodeWidth: 220),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _CellHeader(
-                            session: session,
-                            cell: cell,
-                            dragHandle: ReorderableDragStartListener(
-                              index: index,
-                              child: const MouseRegion(
-                                cursor: SystemMouseCursors.grab,
-                                child: Padding(padding: EdgeInsets.all(4), child: Icon(Icons.drag_indicator, size: 20)),
+          child: CellAspectRatio(
+            session: session,
+            cell: cell,
+            enabled: fitImage,
+            builder: (context, aspect) => ConstrainedBox(
+              constraints: BoxConstraints(minHeight: fitImage ? previewWidth / aspect + 24 : minHeight),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: 220,
+                        child: CellPreview(session: session, cell: cell, decodeWidth: 220),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _CellHeader(
+                              session: session,
+                              cell: cell,
+                              dragHandle: ReorderableDragStartListener(
+                                index: index,
+                                child: const MouseRegion(
+                                  cursor: SystemMouseCursors.grab,
+                                  child: Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(Icons.drag_indicator, size: 20),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          PromptField(
-                            hint: 'Cell prompt',
-                            value: cell.prompt,
-                            minLines: 4,
-                            maxLines: 12,
-                            onChanged: (value) => cell.prompt = value,
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            PromptField(
+                              hint: 'Cell prompt',
+                              value: cell.prompt,
+                              minLines: 4,
+                              maxLines: 12,
+                              onChanged: (value) => cell.prompt = value,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -394,12 +450,22 @@ class ListCellCard extends StatelessWidget {
 }
 
 class GridCellCard extends StatelessWidget {
-  const GridCellCard({super.key, required this.session, required this.cell, required this.index, required this.width});
+  const GridCellCard({
+    super.key,
+    required this.session,
+    required this.cell,
+    required this.index,
+    required this.width,
+    this.fitImage = false,
+  });
 
   final ProjectSession session;
   final CellModel cell;
   final int index;
   final double width;
+
+  /// The preview takes the aspect ratio of the cell's image instead of the project size.
+  final bool fitImage;
 
   @override
   Widget build(BuildContext context) {
@@ -414,11 +480,13 @@ class GridCellCard extends StatelessWidget {
       builder: (context, candidates, _) => ListenableBuilder(
         listenable: cell,
         builder: (context, _) {
-          final card = _SelectableCard(
-            selected: cell.isSelected,
-            highlighted: candidates.isNotEmpty,
-            child: SizedBox(
-              width: width,
+          // [width] includes the border, which grows when the card is selected, so a full row of
+          // auto-sized cards never wraps.
+          final card = SizedBox(
+            width: width,
+            child: _SelectableCard(
+              selected: cell.isSelected,
+              highlighted: candidates.isNotEmpty,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -452,9 +520,14 @@ class GridCellCard extends StatelessWidget {
                       onChanged: (value) => cell.prompt = value,
                     ),
                     const SizedBox(height: 10),
-                    AspectRatio(
-                      aspectRatio: session.settings.width / session.settings.height,
-                      child: CellPreview(session: session, cell: cell, decodeWidth: width),
+                    CellAspectRatio(
+                      session: session,
+                      cell: cell,
+                      enabled: fitImage,
+                      builder: (context, aspect) => AspectRatio(
+                        aspectRatio: aspect,
+                        child: CellPreview(session: session, cell: cell, decodeWidth: width),
+                      ),
                     ),
                   ],
                 ),
@@ -494,5 +567,71 @@ class _SelectableCard extends StatelessWidget {
       ),
       child: child,
     );
+  }
+}
+
+/// Gives [builder] the aspect ratio (width / height) of the image a cell shows: its newest or chosen
+/// image, else its img2img source, else the size it would be generated at. Without [enabled] the
+/// project size is used, as before.
+class CellAspectRatio extends StatefulWidget {
+  const CellAspectRatio({
+    super.key,
+    required this.session,
+    required this.cell,
+    required this.builder,
+    this.enabled = true,
+  });
+
+  final ProjectSession session;
+  final CellModel cell;
+  final bool enabled;
+  final Widget Function(BuildContext context, double aspect) builder;
+
+  @override
+  State<CellAspectRatio> createState() => _CellAspectRatioState();
+}
+
+class _CellAspectRatioState extends State<CellAspectRatio> {
+  String? _path;
+  double? _aspect;
+
+  String? get _imagePath {
+    final cell = widget.cell;
+    return cell.displayImagePath ?? (widget.session.isImg2Img ? widget.session.sourceImageFor(cell) : null);
+  }
+
+  double get _configured {
+    final settings = widget.session.settings;
+    final width = widget.cell.overrideWidth ?? settings.width;
+    final height = widget.cell.overrideHeight ?? settings.height;
+    return width > 0 && height > 0 ? width / height : 1;
+  }
+
+  void _resolve() {
+    final path = widget.enabled ? _imagePath : null;
+    if (path == _path) {
+      return;
+    }
+
+    _path = path;
+    _aspect = null;
+    if (path == null) {
+      return;
+    }
+
+    SourceImages.readInfoFromFile(path).then((info) {
+      if (mounted && _path == path && info != null && info.width > 0 && info.height > 0) {
+        setState(() => _aspect = info.width / info.height);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _resolve();
+    final aspect = widget.enabled
+        ? (_aspect ?? _configured)
+        : widget.session.settings.width / widget.session.settings.height;
+    return widget.builder(context, aspect.clamp(0.25, 4.0));
   }
 }

@@ -36,7 +36,7 @@ class DroppedFiles {
   final List<String> other = [];
 }
 
-/// Accepts files dragged onto the window (desktops and Android) and hands images to the innermost
+/// Accepts files dragged onto the window (desktops) and hands images to the innermost
 /// [FileDropZone] under the pointer. Project files (.json) are imported wherever they are dropped.
 ///
 /// One target for the whole window, found by hit testing, means pages and dialogs on top block the
@@ -46,7 +46,10 @@ class FileDropHost extends StatefulWidget {
 
   final Widget child;
 
-  static bool get supported => Platform.isWindows || Platform.isMacOS || Platform.isLinux || Platform.isAndroid;
+  /// Desktops only. On Android the plugin also receives drags of selected text inside the app and
+  /// never reports their end, which left the drop hint on screen, and dropped files arrive as
+  /// content:// URIs that can't be read as files.
+  static bool get supported => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
   @override
   State<FileDropHost> createState() => _FileDropHostState();
@@ -171,8 +174,15 @@ class _FileDropHostState extends State<FileDropHost> {
 class _FileDropController extends ChangeNotifier {
   bool dragging = false;
   _FileDropZoneState? active;
+  Timer? _stale;
+
+  /// Drags report their position continuously; when nothing arrives for this long the drag ended
+  /// without the platform telling us (for example when it was cancelled), so the hint is hidden.
+  static const staleAfter = Duration(seconds: 3);
 
   void update({required bool dragging, required _FileDropZoneState? active}) {
+    _stale?.cancel();
+    _stale = dragging ? Timer(staleAfter, () => update(dragging: false, active: null)) : null;
     if (this.dragging == dragging && identical(this.active, active)) {
       return;
     }
@@ -180,6 +190,12 @@ class _FileDropController extends ChangeNotifier {
     this.dragging = dragging;
     this.active = active;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _stale?.cancel();
+    super.dispose();
   }
 }
 

@@ -38,6 +38,8 @@ class AppPreferences {
     this.defaultCfgScale = 7.0,
     this.defaultSamplerName = 'Euler a',
     this.defaultScheduler = 'Automatic',
+    this.autoCellSize = false,
+    this.cellColumns = 3,
   });
 
   static const defaultSeedColor = 0xFF5B5BD6;
@@ -91,6 +93,13 @@ class AppPreferences {
   String defaultSamplerName;
   String defaultScheduler;
 
+  /// Desktop cells fill the window width in [cellColumns] columns, and their height follows each
+  /// image's aspect ratio, instead of the fixed list height and icon width.
+  bool autoCellSize;
+  int cellColumns;
+
+  static const maxCellColumns = 8;
+
   void normalize() {
     globalApiBaseUrl = globalApiBaseUrl.trim();
     defaultTimeoutSeconds = defaultTimeoutSeconds <= 0 ? defaultTimeout : defaultTimeoutSeconds;
@@ -109,6 +118,7 @@ class AppPreferences {
     defaultCfgScale = defaultCfgScale.isNaN || defaultCfgScale.isInfinite ? 7.0 : defaultCfgScale.clamp(1.0, 30.0);
     defaultSamplerName = defaultSamplerName.trim().isEmpty ? 'Euler a' : defaultSamplerName.trim();
     defaultScheduler = defaultScheduler.trim().isEmpty ? 'Automatic' : defaultScheduler.trim();
+    cellColumns = cellColumns.clamp(1, maxCellColumns);
   }
 
   Map<String, Object?> toJson() => {
@@ -142,6 +152,8 @@ class AppPreferences {
     'defaultCfgScale': defaultCfgScale,
     'defaultSamplerName': defaultSamplerName,
     'defaultScheduler': defaultScheduler,
+    'autoCellSize': autoCellSize,
+    'cellColumns': cellColumns,
   };
 
   factory AppPreferences.fromJson(Object? json) {
@@ -187,6 +199,8 @@ class AppPreferences {
       defaultCfgScale: JsonRead.number(map, 'defaultCfgScale')?.toDouble() ?? defaults.defaultCfgScale,
       defaultSamplerName: JsonRead.string(map, 'defaultSamplerName') ?? defaults.defaultSamplerName,
       defaultScheduler: JsonRead.string(map, 'defaultScheduler') ?? defaults.defaultScheduler,
+      autoCellSize: JsonRead.boolean(map, 'autoCellSize') ?? defaults.autoCellSize,
+      cellColumns: JsonRead.integer(map, 'cellColumns') ?? defaults.cellColumns,
     );
     preferences.normalize();
     return preferences;
